@@ -304,6 +304,12 @@ class TagReleaseTests(unittest.TestCase):
         self.assertNotIn("-f", command)
 
 
+class WrapperModeTests(unittest.TestCase):
+    def test_project_gradle_wrapper_keeps_executable_bit(self) -> None:
+        result = quality.check_gradle_wrapper_mode(ROOT)
+        self.assertTrue(result.ok, result.failures)
+
+
 class OnlineQualityTests(unittest.TestCase):
     def test_online_and_local_dependency_commands_preserve_local_default(self) -> None:
         self.assertEqual(

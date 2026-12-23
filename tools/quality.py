@@ -192,6 +192,25 @@ def check_required_files(root: Path = ROOT) -> ContractResult:
     return ContractResult("工程基线文件", f"{len(required)} 项必需文件存在", failures)
 
 
+def check_gradle_wrapper_mode(root: Path = ROOT) -> ContractResult:
+    result = run_command(
+        ["git", "ls-files", "-s", "--", "android/gradlew"],
+        capture=True,
+        cwd=root,
+    )
+    line = result.stdout.strip()
+    failures: list[str] = []
+    if not line:
+        failures.append("Git 未跟踪 android/gradlew")
+    elif not line.startswith("100755 "):
+        failures.append(f"android/gradlew 缺少可执行位（Git 模式应为 100755）: {line.split()[0]}")
+    return ContractResult(
+        "Gradle Wrapper 可执行位",
+        "android/gradlew 在 Git 中为 100755",
+        failures,
+    )
+
+
 def check_sensitive_and_generated_tracking(root: Path = ROOT) -> ContractResult:
     tracked = _git_lines(["ls-files"])
     sensitive = re.compile(
@@ -319,6 +338,7 @@ def run_contracts(root: Path = ROOT) -> list[ContractResult]:
         check_required_files(root),
         check_test_registry(root),
         check_bridge_contract(root),
+        check_gradle_wrapper_mode(root),
         check_sensitive_and_generated_tracking(root),
         check_version_baseline(root),
         check_signing_assets(root),

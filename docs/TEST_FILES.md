@@ -26,7 +26,7 @@
 | `test/support/leaf_stats_fixture.dart` | 上述测试共享的统计渠道与临时目录夹具 | 模拟 `leaf/history.v1` 渠道、合成书库与事件数据、保存回执与失败注入、证据模式字体与图标加载、可选可返回路由与开发网格辅助线 |
 | `test/support/epub_fixture.dart` | EPUB 2/3 程序化测试语料构造器 | 内存中的中文/特殊字符正文、嵌套目录、插图、封面、CSS、EPUB 3 导航与 EPUB 2 NCX；支持覆盖/移除条目注入异常样本 |
 | `tools/tests/test_engineering.py` | 工程自动化工具回归 | 版本解析/递增/冲突校验/同版本复用、发布并发锁、原子归档与 SHA-256/来源清单、归档防覆盖、Flutter/工具/Android 测试登记、leaf 原生契约、增量测试映射 |
-| `tools/tests/test_cloud_release.py` | 云端发布与轻量标签发版回归 | 标签格式与 pubspec 严格一致校验、提交必须在 main 且工作区干净、Release 存在性 API 区分 404/错误、签名材料还原/拒绝覆盖/无值输出/清理、来源清单字段与证书/干净状态校验、gh release 命令复用、已存在 Release 阻止上传、版本单调递增与标签防复用、原子推送不带 force、quality/release 在线模式与本地离线默认回归 |
+| `tools/tests/test_cloud_release.py` | 云端发布与轻量标签发版回归 | 标签格式与 pubspec 严格一致校验、提交必须在 main 且工作区干净、Release 存在性 API 区分 404/错误、签名材料还原/拒绝覆盖/无值输出/清理、来源清单字段与证书/干净状态校验、gh release 命令复用、已存在 Release 阻止上传、版本单调递增与标签防复用、原子推送不带 force、Gradle Wrapper 可执行位契约、quality/release 在线模式与本地离线默认回归 |
 | `android/app/src/test/java/cn/kairox/leaf/EpubArchiveTest.java` | Android EPUB 原生导入与资源边界 JVM 回归 | 内容寻址暂存与重复导入复用、临时文件清理、文本/可选用资源落盘、路径穿越/绝对路径/反斜杠/文件目录冲突拒绝、DRM 拒绝与字体混淆跳过、首章预览预算、损坏 ZIP/缺失容器拒绝、`fixtures/*.epub` 真实语料暂存 |
 | `android/app/src/test/java/cn/kairox/leaf/LeafBackupArchiveTest.java` | Android 完整备份归档 JVM 回归 | 原文件/自定义封面导出、校验清单验证、暂存与发布、幂等恢复、冲突不覆盖、元数据/资源篡改与截断/缺索引拒绝并清理暂存、非法路径与无效封面拒绝、空元数据/缺失原文件失败 |
 | `android/app/src/test/java/cn/kairox/leaf/TxtDecodingTest.java` | Android TXT 编码识别 JVM 回归 | UTF-8/UTF-16LE/BE BOM、无标记 UTF-16 ASCII 猜测、GB18030/Big5、强制编码与 BOM 冲突、UTF-32/空/超 5MB/不支持编码拒绝、NUL 与不可解码二进制拒绝 |
