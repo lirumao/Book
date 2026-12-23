@@ -4,7 +4,6 @@ analyzer:
   exclude:
     - build/**
     - .dart_tool/**
-    - Book-0.1.46-Private-Rebuild-Backup/**
     - android/**
   errors:
     # 未使用元素、死代码和缺失返回值属于阻断问题。
