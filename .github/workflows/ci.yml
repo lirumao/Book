@@ -1,95 +1,82 @@
 name: CI
-
-# 推送 main（及手动触发）自动验证：契约、工具自测、依赖获取、Android JVM 单元测试、
-# 静态分析与全量 Flutter 测试，再用 CI 临时证书验证 Release 可构建性。
-# 正式发版默认由推送版本标签触发 .github/workflows/release.yml 云端完成；
-# 本工作流使用临时证书，产物为 Actions Artifact（保留 7 天），不可分发、不创建 Release。
-# 质量门禁与 release.yml 共用 `python tools/quality.py check --online` 入口，避免逻辑漂移。
 on:
   push:
     branches: [main]
+  pull_request:
   workflow_dispatch:
 
 permissions:
   contents: read
-
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
-  build:
-    name: 质量门禁与 APK 构建验证
+  changes:
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 5
+    outputs:
+      code: ${{ steps.scope.outputs.code }}
+      android: ${{ steps.scope.outputs.android }}
     steps:
-      - name: 检出代码
-        uses: actions/checkout@v4
-
-      - name: 配置 Java 21
-        uses: actions/setup-java@v4
+      - uses: actions/checkout@v4
         with:
-          distribution: temurin
-          java-version: '21'
-
-      - name: 配置 Android SDK
-        uses: android-actions/setup-android@v3
-        with:
-          packages: 'platform-tools platforms;android-36 build-tools;36.0.0 ndk;28.2.13676358'
-
-      - name: 配置 Flutter 3.47.7
-        uses: subosito/flutter-action@v2
-        with:
-          flutter-version: '3.47.7'
-          channel: stable
-          cache: true
-
-      - name: 配置 Python 3.13
-        uses: actions/setup-python@v5
-        with:
-          python-version: '3.13'
-
-      - name: 确保 Gradle Wrapper 可执行
-        run: chmod +x android/gradlew
-
-      - name: 生成 CI 临时签名（不入库、不用于正式发布）
+          fetch-depth: 0
+      - id: scope
+        name: 识别检查范围
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
         run: |
-          umask 077
-          keytool -genkeypair -keystore android/ci-temp.keystore -alias ci \
-            -keyalg RSA -keysize 2048 -validity 365 \
-            -storepass ci-temp-password -keypass ci-temp-password \
-            -dname "CN=Book CI Temp, O=Book CI, C=CN" >/dev/null 2>&1
-          printf '%s\n' \
-            'storeFile=ci-temp.keystore' \
-            'keyAlias=ci' \
-            'storePassword=ci-temp-password' \
-            'keyPassword=ci-temp-password' \
-            > android/key.properties
+          set -euo pipefail
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
+            printf 'code=true\nandroid=true\n' >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          files="$RUNNER_TEMP/changed"
+          if [[ "$BASE" == 0000000000000000000000000000000000000000 ]]; then
+            git show --pretty='' --name-only -z HEAD > "$files"
+          else
+            git cat-file -e "${BASE}^{commit}" 2>/dev/null || git fetch --no-tags origin "$BASE"
+            range="$BASE..HEAD"
+            if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then range="$BASE...HEAD"; fi
+            git diff --name-only -z "$range" > "$files"
+          fi
+          code=false
+          android=false
+          while IFS= read -r -d '' path; do
+            case "$path" in
+              docs/*|*.md|LICENSE) ;;
+              *) code=true ;;
+            esac
+            if [[ "$path" == android/* ]]; then android=true; fi
+          done < "$files"
+          printf 'code=%s\nandroid=%s\n' "$code" "$android" >> "$GITHUB_OUTPUT"
 
-      - name: 完整质量门禁（与 release.yml 共用入口）
-        run: |
-          export BOOK_ARCHIVE="$RUNNER_TEMP/book-archive"
-          python tools/quality.py check --online
+  flutter:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup-flutter-android
+      - run: flutter analyze --no-pub
+      - run: flutter test --no-pub
 
-      - name: Release 构建验证（CI 临时证书）
-        run: flutter build apk --release --target-platform android-arm64
-
-      - name: 清理临时签名文件
-        if: always()
-        run: rm -f android/ci-temp.keystore android/key.properties
-
-      - name: 上传 CI 构建产物
-        uses: actions/upload-artifact@v4
+  android-jvm:
+    needs: changes
+    if: needs.changes.outputs.code == 'true' && needs.changes.outputs.android == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup-flutter-android
         with:
-          name: Book-CI-temp-signed-${{ github.run_number }}
-          path: build/app/outputs/flutter-apk/app-release.apk
-          retention-days: 7
-
-      - name: 写入任务摘要
+          android: 'true'
+      - name: 生成 Gradle 所需的 Flutter 路径并运行 JVM 单测
+        working-directory: android
         run: |
-          {
-            echo "## CI 构建验证通过"
-            echo ""
-            echo "本次 APK 使用 CI 临时证书签名，仅验证可构建性，**不可分发**"
-            echo "正式发布默认由推送版本标签触发 Release 工作流在云端完成"
-          } >> "$GITHUB_STEP_SUMMARY"
+          set -euo pipefail
+          flutter_bin="$(command -v flutter)"
+          printf 'flutter.sdk=%s\n' "$(dirname "$(dirname "$flutter_bin")")" > local.properties
+          ./gradlew :app:testDebugUnitTest --no-daemon --console=plain

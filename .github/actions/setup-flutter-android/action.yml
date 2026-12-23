@@ -1,0 +1,58 @@
+name: Book toolchain
+description: 准备 Flutter 依赖，按任务需要配置 Java 与 Android SDK
+inputs:
+  android:
+    description: 是否运行 Gradle 或构建 Android 应用
+    default: 'false'
+runs:
+  using: composite
+  steps:
+    - if: inputs.android == 'true'
+      uses: actions/setup-java@v4
+      with:
+        distribution: temurin
+        java-version: '21'
+        cache: gradle
+
+    - uses: subosito/flutter-action@v2
+      with:
+        channel: stable
+        flutter-version: '3.47.7'
+        cache: true
+        pub-cache: false
+
+    - uses: actions/cache@v4
+      with:
+        path: ~/.pub-cache
+        key: pub-${{ runner.os }}-${{ hashFiles('pubspec.lock') }}
+        restore-keys: pub-${{ runner.os }}-
+
+    - name: 补齐 Android SDK 组件
+      if: inputs.android == 'true'
+      shell: bash
+      run: |
+        set -euo pipefail
+        sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+        printf 'ANDROID_HOME=%s\nANDROID_SDK_ROOT=%s\n' "$sdk" "$sdk" >> "$GITHUB_ENV"
+        missing=()
+        for component in platform-tools 'platforms;android-36' 'build-tools;36.0.0'; do
+          directory="${component/;/\/}"
+          [[ -d "$sdk/$directory" ]] || missing+=("$component")
+        done
+        if (( ${#missing[@]} == 0 )); then exit 0; fi
+        if ! manager="$(command -v sdkmanager)"; then
+          manager="$(find "$sdk/cmdline-tools" -path '*/bin/sdkmanager' -type f | sort -V | tail -n 1)"
+        fi
+        [[ -x "$manager" ]] || { echo '未找到可执行的 sdkmanager' >&2; exit 1; }
+        cmd=("$manager" "--sdk_root=$sdk")
+        if [[ ! -w "$sdk" ]]; then cmd=(sudo "${cmd[@]}"); fi
+        set +e
+        yes | "${cmd[@]}" --licenses >/dev/null
+        status=("${PIPESTATUS[@]}")
+        set -e
+        if (( status[1] != 0 )); then exit "${status[1]}"; fi
+        if (( status[0] != 0 && status[0] != 141 )); then exit "${status[0]}"; fi
+        "${cmd[@]}" --install "${missing[@]}"
+
+    - shell: bash
+      run: flutter pub get

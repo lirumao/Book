@@ -1,210 +1,178 @@
 name: Release
-
-# 默认正式发布流程：推送 v<MAJOR.MINOR.PATCH+BUILD> 标签后，云端依次完成
-# 标签/版本/提交/Release 预检、完整质量门禁、正式签名 ARM64 构建与验签，
-# 并把 APK 与 manifest 上传到同名 GitHub Release。
-# 仅 tag push 触发；PR 与 fork 不会触发，也不会接触正式签名 Secrets。
-# 标签不可复用或移动；失败后修复并递增新版本重发。
 on:
-  push:
-    tags:
-      - 'v*'
+  workflow_dispatch:
+    inputs:
+      bump:
+        description: 版本递增级别
+        type: choice
+        required: true
+        default: patch
+        options: [patch, minor, major]
 
 permissions:
   contents: read
-
 concurrency:
-  group: release-${{ github.repository }}-${{ github.ref_name }}
+  group: release
   cancel-in-progress: false
 
 jobs:
-  preflight:
-    name: 校验发布标签
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    permissions:
-      contents: read
-    steps:
-      - name: 检出代码
-        uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-
-      - name: 配置 Python 3.13
-        uses: actions/setup-python@v5
-        with:
-          python-version: '3.13'
-
-      - name: 校验标签、版本、提交与 Release 状态
-        env:
-          GITHUB_TOKEN: ${{ github.token }}
-        run: |
-          git fetch origin main
-          python tools/cloud_release.py verify-tag \
-            --tag "${GITHUB_REF_NAME}" \
-            --expected-commit "${GITHUB_SHA}" \
-            --main-ref origin/main
-
-  quality:
-    name: 云端完整质量门禁
-    needs: preflight
-    runs-on: ubuntu-latest
-    timeout-minutes: 120
-    permissions:
-      contents: read
-    steps:
-      - name: 检出代码
-        uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-
-      - name: 配置 Java 21
-        uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: '21'
-
-      - name: 配置 Android SDK
-        uses: android-actions/setup-android@v3
-        with:
-          packages: 'platform-tools platforms;android-36 build-tools;36.0.0 ndk;28.2.13676358'
-
-      - name: 配置 Flutter 3.47.7
-        uses: subosito/flutter-action@v2
-        with:
-          flutter-version: '3.47.7'
-          channel: stable
-          cache: true
-
-      - name: 配置 Python 3.13
-        uses: actions/setup-python@v5
-        with:
-          python-version: '3.13'
-
-      - name: 确保 Gradle Wrapper 可执行
-        run: chmod +x android/gradlew
-
-      - name: 生成 CI 临时签名（仅用于契约检查，不用于发布）
-        run: |
-          umask 077
-          keytool -genkeypair -keystore android/ci-temp.keystore -alias ci \
-            -keyalg RSA -keysize 2048 -validity 365 \
-            -storepass ci-temp-password -keypass ci-temp-password \
-            -dname "CN=Book CI Temp, O=Book CI, C=CN" >/dev/null 2>&1
-          printf '%s\n' \
-            'storeFile=ci-temp.keystore' \
-            'keyAlias=ci' \
-            'storePassword=ci-temp-password' \
-            'keyPassword=ci-temp-password' \
-            > android/key.properties
-
-      - name: 完整质量门禁（与 ci.yml 共用 quality.py check 入口）
-        run: |
-          export BOOK_ARCHIVE="$RUNNER_TEMP/book-archive"
-          python tools/quality.py check --online
-
-      - name: 清理临时签名文件
-        if: always()
-        run: rm -f android/ci-temp.keystore android/key.properties
-
-      - name: 写入任务摘要
-        if: success()
-        run: |
-          {
-            echo "## 云端质量门禁通过"
-            echo ""
-            echo "- 标签：\`${GITHUB_REF_NAME}\`"
-            echo "- 完整门禁入口：\`python tools/quality.py check --online\`"
-            echo "- 本任务未接触正式签名 Secrets"
-          } >> "$GITHUB_STEP_SUMMARY"
-
-  build:
-    name: 正式签名构建与发布
-    needs: quality
+  release:
     runs-on: ubuntu-latest
     timeout-minutes: 90
     permissions:
       contents: write
+      actions: read
+    env:
+      APK: build/app/outputs/flutter-apk/app-release.apk
     steps:
-      - name: 检出代码
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
         with:
+          ref: ${{ github.sha }}
           fetch-depth: 0
 
-      - name: 配置 Java 21
-        uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: '21'
-
-      - name: 配置 Android SDK
-        uses: android-actions/setup-android@v3
-        with:
-          packages: 'platform-tools platforms;android-36 build-tools;36.0.0 ndk;28.2.13676358'
-
-      - name: 配置 Flutter 3.47.7
-        uses: subosito/flutter-action@v2
-        with:
-          flutter-version: '3.47.7'
-          channel: stable
-          cache: true
-
-      - name: 配置 Python 3.13
-        uses: actions/setup-python@v5
-        with:
-          python-version: '3.13'
-
-      - name: 确保 Gradle Wrapper 可执行
-        run: chmod +x android/gradlew
-
-      - name: 发布前复检标签、提交与 Release 状态
+      - name: 核对启动时的 main 提交与推送检查
         env:
-          GITHUB_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ github.token }}
         run: |
-          git fetch origin main
-          python tools/cloud_release.py verify-tag \
-            --tag "${GITHUB_REF_NAME}" \
-            --expected-commit "${GITHUB_SHA}" \
-            --main-ref origin/main
+          set -euo pipefail
+          git fetch --no-tags origin refs/heads/main:refs/remotes/origin/main
+          [[ "$(git rev-parse HEAD)" == "$GITHUB_SHA" && "$(git rev-parse origin/main)" == "$GITHUB_SHA" ]] ||
+            { echo '检出提交与当前 main 不一致' >&2; exit 1; }
+          gh run list --workflow ci.yml --branch main --event push --commit "$GITHUB_SHA" \
+            --json headSha,status,conclusion |
+            jq -e --arg sha "$GITHUB_SHA" 'any(.[]; .headSha == $sha and .status == "completed" and .conclusion == "success")' >/dev/null ||
+            { echo '没有匹配的成功推送检查' >&2; exit 1; }
 
-      - name: 还原正式签名材料（仅构建任务、结束即清理）
+      - name: 从远端标签和 Release 计算版本
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BUMP: ${{ inputs.bump }}
+        run: |
+          set -euo pipefail
+          git ls-remote --refs --tags origin | cut -f2 | sed 's#^refs/tags/##' > "$RUNNER_TEMP/versions"
+          gh api --paginate "repos/$GITHUB_REPOSITORY/releases" --jq '.[].tag_name' >> "$RUNNER_TEMP/versions"
+          python3 - "$RUNNER_TEMP/versions" >> "$GITHUB_ENV" <<'PY'
+          import os, re, sys
+          versions = []
+          with open(sys.argv[1], encoding="utf-8") as source:
+              for line in source:
+                  tag = line.rstrip("\n")
+                  if not tag.startswith("v"):
+                      continue
+                  match = re.fullmatch(r"v([0-9]+)\.([0-9]+)\.([0-9]+)\+([0-9]+)", tag)
+                  if not match:
+                      raise SystemExit(f"无法解析发布标签：{tag!r}")
+                  versions.append(tuple(map(int, match.groups())))
+          major, minor, patch, _ = max(versions, default=(0, 0, 0, 0))
+          build = max((v[3] for v in versions), default=0) + 1
+          next_version = {
+              "major": (major + 1, 0, 0),
+              "minor": (major, minor + 1, 0),
+              "patch": (major, minor, patch + 1),
+          }[os.environ["BUMP"]]
+          name = ".".join(map(str, next_version))
+          print(f"VERSION_NAME={name}")
+          print(f"BUILD_NUMBER={build}")
+          print(f"TAG=v{name}+{build}")
+          print(f"ASSET=Book-{name}+{build}-arm64.apk")
+          PY
+
+      - &check-availability
+        name: 检查标签与 Release 是否可用
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if git ls-remote --exit-code --refs --tags origin "refs/tags/$TAG" >/dev/null; then
+            echo "标签已存在：$TAG" >&2
+            exit 1
+          else
+            rc=$?
+            if (( rc != 2 )); then exit "$rc"; fi
+          fi
+          encoded="$(jq -nr --arg tag "$TAG" '$tag | @uri')"
+          if response="$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/$encoded" 2>&1)"; then
+            echo "Release 已存在：$TAG" >&2
+            exit 1
+          elif [[ "$response" != *'(HTTP 404)'* ]]; then
+            echo "$response" >&2
+            exit 1
+          fi
+
+      - uses: ./.github/actions/setup-flutter-android
+        with:
+          android: 'true'
+
+      - name: 写入临时签名配置
         env:
           RELEASE_KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
           RELEASE_STORE_PASSWORD: ${{ secrets.RELEASE_STORE_PASSWORD }}
           RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
           RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
-        run: python tools/cloud_release.py restore-signing
-
-      - name: 正式签名构建、验签与归档（ARM64 Release）
         run: |
-          export BOOK_ARCHIVE="$RUNNER_TEMP/book-archive"
-          python tools/release.py release --no-bump --skip-quality --online --abi arm64
+          set -euo pipefail
+          umask 077
+          set -C
+          for key in RELEASE_KEYSTORE_BASE64 RELEASE_STORE_PASSWORD RELEASE_KEY_ALIAS RELEASE_KEY_PASSWORD; do
+            value="${!key:-}"
+            [[ -n "$value" && "$value" != *$'\n'* && "$value" != *$'\r'* ]] ||
+              { echo "签名配置缺失或包含换行：$key" >&2; exit 1; }
+          done
+          [[ ! -e android/release-signing.keystore && ! -e android/key.properties ]] ||
+            { echo '签名文件已存在' >&2; exit 1; }
+          printf '%s' "$RELEASE_KEYSTORE_BASE64" | tr -d ' \t' | base64 -d > android/release-signing.keystore
+          test -s android/release-signing.keystore
+          printf 'storeFile=release-signing.keystore\nstorePassword=%s\nkeyAlias=%s\nkeyPassword=%s\n' \
+            "$RELEASE_STORE_PASSWORD" "$RELEASE_KEY_ALIAS" "$RELEASE_KEY_PASSWORD" > android/key.properties
 
-      - name: 创建 GitHub Release 并上传 APK 与 manifest
-        env:
-          GITHUB_TOKEN: ${{ github.token }}
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
+      - name: 构建正式 APK
         run: |
-          export BOOK_ARCHIVE="$RUNNER_TEMP/book-archive"
-          python tools/cloud_release.py publish \
-            --tag "${GITHUB_REF_NAME}" \
-            --expected-commit "${GITHUB_SHA}" \
-            --main-ref origin/main \
-            --abi arm64
+          flutter build apk --release --target-platform android-arm64 \
+            --build-name "$VERSION_NAME" --build-number "$BUILD_NUMBER"
 
-      - name: 清理临时签名文件
+      - name: 清理签名材料
         if: always()
-        run: python tools/cloud_release.py cleanup-signing
+        run: rm -f android/release-signing.keystore android/key.properties
 
-      - name: 写入任务摘要
-        if: success()
+      - name: 校验包名、版本、架构、签名和证书主体
         run: |
+          set -euo pipefail
+          tools="$ANDROID_HOME/build-tools/36.0.0"
+          test -s "$APK"
+          info="$("$tools/aapt2" dump badging "$APK")"
+          package="$(grep '^package: ' <<< "$info")"
+          [[ "$package" == "package: name='cn.kairox.leaf.epub' "* ]]
+          [[ "$package" == *" versionCode='$BUILD_NUMBER'"* && "$package" == *" versionName='$VERSION_NAME'"* ]]
+          [[ "$(grep '^native-code: ' <<< "$info")" == "native-code: 'arm64-v8a'" ]]
+          report="$("$tools/apksigner" verify --verbose --print-certs "$APK")"
+          subjects="$(grep -E '^Signer #[0-9]+ certificate DN: ' <<< "$report")"
+          python3 - "$subjects" <<'PY'
+          import re, sys
+          subject = sys.argv[1]
+          names = re.findall(r'(?:^|(?<!\\),\s*)CN=([^,]+)', subject.removeprefix('Signer #1 certificate DN: '))
+          if '\n' in subject or not subject.startswith('Signer #1 certificate DN: ') or names != ['Kairo Book Release']:
+              raise SystemExit('签名证书 CN 或签名者数量不符')
+          PY
+          cp "$APK" "$RUNNER_TEMP/$ASSET"
+          echo "SHA256=$(sha256sum "$RUNNER_TEMP/$ASSET" | cut -d' ' -f1)" >> "$GITHUB_ENV"
+
+      - *check-availability
+
+      - name: 发布已验证提交的标签与附件
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          [[ "$(git rev-parse HEAD)" == "$GITHUB_SHA" ]]
+          git tag "$TAG" "$GITHUB_SHA"
+          git push origin "refs/tags/$TAG"
+          printf '版本：%s\n\n包名：cn.kairox.leaf.epub\n\n架构：arm64-v8a\n\n源码提交：%s\n\nAPK SHA-256：%s\n' \
+            "$TAG" "$GITHUB_SHA" "$SHA256" > "$RUNNER_TEMP/notes.md"
+          gh release create "$TAG" "$RUNNER_TEMP/$ASSET" --verify-tag --title "$TAG" --notes-file "$RUNNER_TEMP/notes.md"
           {
-            echo "## 正式发布完成"
-            echo ""
-            echo "- 标签与版本：\`${GITHUB_REF_NAME}\`"
-            echo "- Release：${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/releases/tag/${GITHUB_REF_NAME}"
-            echo "- 附件：ARM64 APK 与 \`.manifest.json\`"
-            echo "- 临时签名文件已在任务结束时清理"
+            echo "## Book $TAG"
+            echo "- 提交：$GITHUB_SHA"
+            echo "- Release：$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/tag/$TAG"
+            echo "- APK：$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/download/$TAG/$ASSET"
+            echo "- SHA-256：$SHA256"
           } >> "$GITHUB_STEP_SUMMARY"
