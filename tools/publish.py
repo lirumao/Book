@@ -1,4 +1,8 @@
-"""Book 一键提交并发布：代码提交、签名构建、推送与 GitHub Release。
+"""Book 应急手动发布通道：代码提交、签名构建、推送与 GitHub Release。
+
+日常正式发版默认由推送版本标签触发 .github/workflows/release.yml 在云端完成；
+本脚本保留作云端不可用时的应急手动通道，未经明确授权不要日常绕过云端。
+本地还应避免用它替代 tools/tag_release.py 的轻量发版流程。
 
 用法:
     python tools/publish.py -m "feat: xxx" [--bump patch|minor|major]

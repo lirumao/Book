@@ -1,4 +1,7 @@
-"""Book 一键构建 APK：递增版本、构建、校验并归档。
+"""Book 本地构建/应急通道：递增版本、构建、校验并归档。
+
+日常正式发版默认由推送版本标签触发 .github/workflows/release.yml 在云端完成；
+本脚本保留用于本地构建或云端不可用时的应急通道，不自动发布 GitHub Release。
 
 用法:
     python tools/build_apk.py [--bump patch|minor|major] [--no-bump]

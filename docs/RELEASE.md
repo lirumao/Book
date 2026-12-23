@@ -1,25 +1,16 @@
 # Book 正式交付与发布
 
-仅在用户明确要求打包 APK、发版或全量交付时使用本流程。
+默认发布流程由版本标签触发 GitHub Actions 云端完成：
 
-## 1. 确认交付范围
+1. 本地写代码、验证并提交到 `main`。
+2. 本地运行轻量发版脚本，递增 `pubspec.yaml` 版本与 BUILD，创建发布提交与不可变标签，原子推送 `main` 和标签。
+3. `.github/workflows/release.yml` 在云端完成标签预检、完整质量门禁、正式签名 ARM64 构建、APK 验签、manifest 生成，并把 APK 与 manifest 上传到同名 GitHub Release。
 
-| 用户要求 | 验证通过后的操作 |
-|---|---|
-| 全量验证 | 报告验证结果，到此结束 |
-| 本地 APK 或包含 APK 的全量交付 | 用 `tools/build_apk.py` 在本机递增版本、构建并归档，保留在本地 |
-| 明确发布到 GitHub | 用 `tools/publish.py` 完成提交、版本递增、构建与 GitHub Release 发布 |
+打包或发版仅在用户明确要求时执行；推送 `main`、标签或创建 Release 均须获得授权。
 
-全量交付按用户指定的产物执行。要求优化版或安装包只授权相应的本地交付。
-向仓库 `lirumao/Book` 推送、发布或执行 `tools/publish.py` 均须在用户明确授权后进行，本地打包与 GitHub 发布两个入口只选一个。
+## 1. 版本规则
 
-## 2. 检查源码与版本
-
-1. 运行 `git status` 并核对暂存区和工作区差异。只纳入本次交付的改动。发布时若混有无关改动，暂停并确认范围。
-2. 对照当前源码、Git 记录与仓库外的归档目录 `../Book-archive/`（存放历史 APK 与审计材料，不进入 Git 仓库），确认已交付的最高版本与构建号。
-3. 检查目标 APK 和清单路径。发布到 GitHub 时再核对本地及远端标签和同名 Release。遇到冲突，停止并报告，保留已有记录。
-
-`pubspec.yaml` 的 `version:` 是唯一版本来源。由 `tools/release.py` 及构建、发布脚本管理版本递增、命名、锁、摘要与归档校验。
+`pubspec.yaml` 的 `version:` 是唯一版本来源。本地脚本与云端工作流共同遵守：
 
 | 字段 | 递增时机 |
 |---|---|
@@ -28,39 +19,85 @@
 | PATCH | 向后兼容的修复或优化，默认采用此级别 |
 | BUILD | Android 的 `versionCode`，每次新交付严格递增 |
 
-- 版本格式为 `MAJOR.MINOR.PATCH+BUILD`。新交付同时递增语义版本和 BUILD。
-- 回退源码后重新交付，两个值仍须高于已交付记录。历史备份只用于恢复源码。
-- 同一版本的多个 ABI 可共用版本号和 BUILD。内部调试、测试和未交付的失败重试无需强制递增。
+- 版本格式为 `MAJOR.MINOR.PATCH+BUILD`，标签为 `v<MAJOR.MINOR.PATCH+BUILD>`，例如 `v0.1.75+80`。
+- 新交付同时递增语义版本和 BUILD；回退源码后重新交付仍须高于已交付记录。
+- APK 命名为 `Book-<MAJOR.MINOR.PATCH>+<BUILD>-<abi>.apk`，默认只发布 ARM64 单 APK。
 - 核对 Android `versionName`、`versionCode`、应用内版本与 APK 文件名，确保都与版本声明一致。
-- APK 命名为 `Book-<MAJOR.MINOR.PATCH>+<BUILD>-<abi>.apk`。
 
-## 3. 正式验证
+## 2. 本地轻量发版
 
-在项目根目录运行 `python tools/quality.py check`，覆盖工程契约、工具自测、Android JVM 单元测试、依赖与静态分析及全量 Flutter 测试。验证失败时暂停正式交付。
-
-## 4. 构建或发布
-
-按需使用 `python tools/build_apk.py --dry-run` 预演检查与版本计划。实际交付只选以下一个入口。
-
-**仅本地构建与归档**
+在干净且与 `origin/main` 同步的 `main` 上执行：
 
 ```powershell
-python tools/build_apk.py
+python tools/tag_release.py --bump patch --dry-run
+python tools/tag_release.py --bump patch
 ```
 
-**明确授权发布到 GitHub**
+`--bump` 可选 `patch`（默认）、`minor`、`major`。脚本只负责：
+
+- 校验当前分支、工作区、远端同步状态以及目标标签在本地和远端均不存在；
+- 递增 `pubspec.yaml` 版本与 BUILD，创建 `chore(release): 发布 <版本>` 提交；
+- 创建标签 `v<版本>`，用 `git push --atomic` 同时推送 `main` 与标签，绝不强推或移动已有标签。
+
+本地脚本不重复执行完整门禁；完整门禁、正式签名与 Release 由云端标签流程负责。
+
+## 3. 云端发布工作流
+
+`.github/workflows/release.yml` 仅由 `v*` 标签推送触发，PR 与 fork 不触发也不会接触 Secrets。工作流分为三个任务：
+
+1. **标签预检**：标签必须严格匹配 `v<MAJOR.MINOR.PATCH+BUILD>` 并与 `pubspec.yaml` 版本一致；提交必须在 `main` 历史中且工作区干净；同名 GitHub Release 必须不存在。
+2. **完整质量门禁**：使用与 `ci.yml` 相同的入口 `python tools/quality.py check --online`，覆盖工程契约、自动化工具自测、依赖获取、Android JVM 单元测试、`flutter analyze` 与全量 Flutter 测试。门禁任务不接触正式签名 Secrets，只用临时证书满足契约中的签名资产预检。
+3. **正式签名构建与发布**：仅在构建任务中从仓库 Secrets 还原正式签名材料，执行 `python tools/release.py release --no-bump --skip-quality --online --abi arm64`，校验包名 `cn.kairox.leaf.epub`、`versionName`、`versionCode`、`arm64-v8a` 架构和证书 SHA-256（必须等于 `tools/release.py` 的 `EXPECTED_CERT_SHA256`），生成与现有 `publish.py` 格式一致的 manifest 和 Release 说明，再把 APK 与 `.manifest.json` 上传到同名 Release。任务结束（含失败）时清理写入 `android/` 的临时签名文件。
+
+工具链版本与 `ci.yml` 一致：Java 21、Flutter 3.47.7、Python 3.13，以及工程所需的 Android SDK/build-tools/NDK。云端归档目录通过 `BOOK_ARCHIVE` 指向 Runner 临时目录，不依赖仓库外的本地 `../Book-archive/`。
+
+仓库 Secrets 仅保存四个发布签名项，值来自本机正式签名材料，禁止写入仓库、日志、命令输出或交付物：
+
+- `RELEASE_KEYSTORE_BASE64`：正式 keystore 的 Base64 内容
+- `RELEASE_STORE_PASSWORD`
+- `RELEASE_KEY_ALIAS`
+- `RELEASE_KEY_PASSWORD`
+
+本地 `android/key.properties` 与 `android/*.keystore` 继续只留在本机并被 `.gitignore` 忽略。
+
+### 失败处理
+
+标签一旦推送即视为不可变：
+
+- 禁止复用、移动、删除后重推或强推已有标签；
+- 禁止删除、覆盖已有标签、Release 或 APK 附件；
+- 门禁、构建或上传失败时保留现场，修复后必须递增新的 PATCH/MINOR/MAJOR 与 BUILD，重新创建并推送新标签；
+- 并发控制按版本标签串行执行且不取消正在进行的正式发布任务。
+
+## 4. 本地验证
+
+本地门禁默认保持离线行为：
 
 ```powershell
-python tools/publish.py -m "<提交信息>"
+python tools/quality.py check
 ```
 
-正式签名只在本机使用。签名缺失时终止构建，保留错误信息，不回退到 debug 证书。
-CI（`.github/workflows/ci.yml`）使用临时证书验证可构建性，产物仅供验证，不分发、不创建 Release。
+`--online` 仅用于全新云端 Runner 在线拉取 Flutter/Gradle 依赖；`ci.yml` 与 `release.yml` 共用同一套 `quality.py check` 入口，避免检查项漂移。验证失败时暂停正式交付。
 
-## 5. 核验与交接
+## 5. 应急手动通道
 
-核对归档 APK 与对应的 `.manifest.json`，确认文件 SHA-256、签名证书摘要和源码提交一致。
-只交付构建成功且校验通过的 APK。保留已有 APK、清单、标签和 Release。
+`tools/build_apk.py` 与 `tools/publish.py` 保留为应急手动通道，现有脚本与测试不删除：
 
-交接时列出版本号与 BUILD、APK 路径、验证结果，以及清单中的 SHA-256、证书摘要和源码提交。
-已发布到 GitHub 时附上 Release 链接。
+- `python tools/build_apk.py`：仅本地递增版本、构建并归档 APK；
+- `python tools/publish.py -m "<提交信息>"`：应急在本机完成门禁、构建、推送与 GitHub Release 发布。
+
+日常发版禁止绕过云端标签流程使用上述脚本；只有云端不可用时，经明确授权后才可启用应急通道。正式签名缺失或证书不匹配时必须失败，不得回退到 debug 证书。
+
+CI（`.github/workflows/ci.yml`）在 `main` 推送或手动触发时运行同一套在线质量门禁，并用临时证书验证 Release 可构建性；其产物仅供验证、不可分发、不创建 Release。
+
+## 6. 核验与交接
+
+云端发布完成后核对：
+
+- 标签、提交与 `pubspec.yaml` 版本严格一致；
+- GitHub Release 标题、标签与版本一致，附件包含 ARM64 APK 与同名 `.manifest.json`；
+- APK 与 manifest 的 SHA-256、大小、包名、版本、架构和证书摘要一致，证书摘要等于正式证书；
+- 工作流日志未泄露签名口令或 keystore 内容，仓库未跟踪签名材料；
+- 本地工作区干净且没有残留临时签名文件。
+
+交接时列出版本号与 BUILD、标签、GitHub Actions 运行链接与 Release 链接，以及 manifest 中的 SHA-256、证书摘要和源码提交。

@@ -16,7 +16,7 @@
 
 ## 下载与使用
 
-- 安装包会在 [GitHub Releases](https://github.com/lirumao/Book/releases) 发布（目前也可以按下方方式直接从源码编译）。
+- 安装包由版本标签触发 GitHub Actions 云端构建并发布到 [GitHub Releases](https://github.com/lirumao/Book/releases)（目前也可以按下方方式直接从源码编译）。
 - 支持 **Android 8.0 及以上（ARM64）**，应用 ID 为 `cn.kairox.leaf.epub`。
 - **完全离线**：没有网络权限，不执行书里的脚本，也不加载外部链接。导入的书、阅读进度、划线笔记和时长记录都只存在你自己的手机里，换机或留档时可以一键导出 `.leaf` 完整备份。
 
