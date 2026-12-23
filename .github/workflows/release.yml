@@ -1,0 +1,210 @@
+name: Release
+
+# 默认正式发布流程：推送 v<MAJOR.MINOR.PATCH+BUILD> 标签后，云端依次完成
+# 标签/版本/提交/Release 预检、完整质量门禁、正式签名 ARM64 构建与验签，
+# 并把 APK 与 manifest 上传到同名 GitHub Release。
+# 仅 tag push 触发；PR 与 fork 不会触发，也不会接触正式签名 Secrets。
+# 标签不可复用或移动；失败后修复并递增新版本重发。
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.repository }}-${{ github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  preflight:
+    name: 校验发布标签
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - name: 检出代码
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: 配置 Python 3.13
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+
+      - name: 校验标签、版本、提交与 Release 状态
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          git fetch origin main
+          python tools/cloud_release.py verify-tag \
+            --tag "${GITHUB_REF_NAME}" \
+            --expected-commit "${GITHUB_SHA}" \
+            --main-ref origin/main
+
+  quality:
+    name: 云端完整质量门禁
+    needs: preflight
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    permissions:
+      contents: read
+    steps:
+      - name: 检出代码
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: 配置 Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: 配置 Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools platforms;android-36 build-tools;36.0.0 ndk;28.2.13676358'
+
+      - name: 配置 Flutter 3.47.7
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.47.7'
+          channel: stable
+          cache: true
+
+      - name: 配置 Python 3.13
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+
+      - name: 确保 Gradle Wrapper 可执行
+        run: chmod +x android/gradlew
+
+      - name: 生成 CI 临时签名（仅用于契约检查，不用于发布）
+        run: |
+          umask 077
+          keytool -genkeypair -keystore android/ci-temp.keystore -alias ci \
+            -keyalg RSA -keysize 2048 -validity 365 \
+            -storepass ci-temp-password -keypass ci-temp-password \
+            -dname "CN=Book CI Temp, O=Book CI, C=CN" >/dev/null 2>&1
+          printf '%s\n' \
+            'storeFile=ci-temp.keystore' \
+            'keyAlias=ci' \
+            'storePassword=ci-temp-password' \
+            'keyPassword=ci-temp-password' \
+            > android/key.properties
+
+      - name: 完整质量门禁（与 ci.yml 共用 quality.py check 入口）
+        run: |
+          export BOOK_ARCHIVE="$RUNNER_TEMP/book-archive"
+          python tools/quality.py check --online
+
+      - name: 清理临时签名文件
+        if: always()
+        run: rm -f android/ci-temp.keystore android/key.properties
+
+      - name: 写入任务摘要
+        if: success()
+        run: |
+          {
+            echo "## 云端质量门禁通过"
+            echo ""
+            echo "- 标签：\`${GITHUB_REF_NAME}\`"
+            echo "- 完整门禁入口：\`python tools/quality.py check --online\`"
+            echo "- 本任务未接触正式签名 Secrets"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  build:
+    name: 正式签名构建与发布
+    needs: quality
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    permissions:
+      contents: write
+    steps:
+      - name: 检出代码
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: 配置 Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: 配置 Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools platforms;android-36 build-tools;36.0.0 ndk;28.2.13676358'
+
+      - name: 配置 Flutter 3.47.7
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.47.7'
+          channel: stable
+          cache: true
+
+      - name: 配置 Python 3.13
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+
+      - name: 确保 Gradle Wrapper 可执行
+        run: chmod +x android/gradlew
+
+      - name: 发布前复检标签、提交与 Release 状态
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          git fetch origin main
+          python tools/cloud_release.py verify-tag \
+            --tag "${GITHUB_REF_NAME}" \
+            --expected-commit "${GITHUB_SHA}" \
+            --main-ref origin/main
+
+      - name: 还原正式签名材料（仅构建任务、结束即清理）
+        env:
+          RELEASE_KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
+          RELEASE_STORE_PASSWORD: ${{ secrets.RELEASE_STORE_PASSWORD }}
+          RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
+          RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
+        run: python tools/cloud_release.py restore-signing
+
+      - name: 正式签名构建、验签与归档（ARM64 Release）
+        run: |
+          export BOOK_ARCHIVE="$RUNNER_TEMP/book-archive"
+          python tools/release.py release --no-bump --skip-quality --online --abi arm64
+
+      - name: 创建 GitHub Release 并上传 APK 与 manifest
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          export BOOK_ARCHIVE="$RUNNER_TEMP/book-archive"
+          python tools/cloud_release.py publish \
+            --tag "${GITHUB_REF_NAME}" \
+            --expected-commit "${GITHUB_SHA}" \
+            --main-ref origin/main \
+            --abi arm64
+
+      - name: 清理临时签名文件
+        if: always()
+        run: python tools/cloud_release.py cleanup-signing
+
+      - name: 写入任务摘要
+        if: success()
+        run: |
+          {
+            echo "## 正式发布完成"
+            echo ""
+            echo "- 标签与版本：\`${GITHUB_REF_NAME}\`"
+            echo "- Release：${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/releases/tag/${GITHUB_REF_NAME}"
+            echo "- 附件：ARM64 APK 与 \`.manifest.json\`"
+            echo "- 临时签名文件已在任务结束时清理"
+          } >> "$GITHUB_STEP_SUMMARY"
