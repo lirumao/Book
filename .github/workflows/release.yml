@@ -2,12 +2,16 @@ name: Release
 on:
   workflow_dispatch:
     inputs:
-      bump:
-        description: 版本递增级别
-        type: choice
+      expected_sha:
+        description: 已批准的 main 完整提交 SHA
         required: true
-        default: patch
+        type: string
+      bump:
+        description: 版本递增
+        type: choice
         options: [patch, minor, major]
+        default: patch
+        required: true
 
 permissions:
   contents: read
@@ -16,163 +20,175 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  release:
+  build:
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 45
     permissions:
-      contents: write
       actions: read
-    env:
-      APK: build/app/outputs/flutter-apk/app-release.apk
+      contents: read
+    outputs:
+      version: ${{ steps.prepare.outputs.version }}
+      artifact: ${{ steps.upload.outputs.artifact-id }}
     steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ github.sha }}
-          fetch-depth: 0
-
-      - name: 核对启动时的 main 提交与推送检查
+      - name: 核对主分支、完整 CI 和版本
+        id: prepare
         env:
           GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          git fetch --no-tags origin refs/heads/main:refs/remotes/origin/main
-          [[ "$(git rev-parse HEAD)" == "$GITHUB_SHA" && "$(git rev-parse origin/main)" == "$GITHUB_SHA" ]] ||
-            { echo '检出提交与当前 main 不一致' >&2; exit 1; }
-          gh run list --workflow ci.yml --branch main --event push --commit "$GITHUB_SHA" \
-            --json headSha,status,conclusion |
-            jq -e --arg sha "$GITHUB_SHA" 'any(.[]; .headSha == $sha and .status == "completed" and .conclusion == "success")' >/dev/null ||
-            { echo '没有匹配的成功推送检查' >&2; exit 1; }
-
-      - name: 从远端标签和 Release 计算版本
-        env:
-          GH_TOKEN: ${{ github.token }}
+          EXPECTED: ${{ inputs.expected_sha }}
           BUMP: ${{ inputs.bump }}
         run: |
           set -euo pipefail
-          git ls-remote --refs --tags origin | cut -f2 | sed 's#^refs/tags/##' > "$RUNNER_TEMP/versions"
-          gh api --paginate "repos/$GITHUB_REPOSITORY/releases" --jq '.[].tag_name' >> "$RUNNER_TEMP/versions"
-          python3 - "$RUNNER_TEMP/versions" >> "$GITHUB_ENV" <<'PY'
+          repo="repos/$GITHUB_REPOSITORY"
+          [[ "$GITHUB_REF" == refs/heads/main && "$GITHUB_SHA" == "$EXPECTED" ]]
+          [[ "$(gh api "$repo/commits/main" --jq .sha)" == "$EXPECTED" ]]
+          gh api "$repo/actions/workflows/ci.yml/runs?branch=main&event=push&head_sha=$EXPECTED&per_page=1" \
+            > "$RUNNER_TEMP/ci.json"
+          run=$(jq -er --arg sha "$EXPECTED" '.workflow_runs[0] |
+            select(.head_sha == $sha and .status == "completed" and .conclusion == "success") | .id' "$RUNNER_TEMP/ci.json")
+          gh api "$repo/actions/runs/$run/jobs" | jq -e 'any(.jobs[];
+            .name == "Book CI" and .conclusion == "success" and
+            any(.steps[]; .name == "ARM64 构建验证" and .conclusion == "success"))'
+          gh api --paginate "$repo/tags?per_page=100" --jq '.[].name' > "$RUNNER_TEMP/tags"
+          gh api --paginate "$repo/releases?per_page=100" --jq '.[].tag_name' >> "$RUNNER_TEMP/tags"
+          python3 - "$RUNNER_TEMP/tags" >> "$GITHUB_OUTPUT" <<'PY'
           import os, re, sys
           versions = []
-          with open(sys.argv[1], encoding="utf-8") as source:
-              for line in source:
-                  tag = line.rstrip("\n")
-                  if not tag.startswith("v"):
-                      continue
+          for tag in open(sys.argv[1]).read().splitlines():
+              if tag.startswith("v"):
                   match = re.fullmatch(r"v([0-9]+)\.([0-9]+)\.([0-9]+)\+([0-9]+)", tag)
                   if not match:
-                      raise SystemExit(f"无法解析发布标签：{tag!r}")
+                      raise SystemExit("存在无法解析的版本标签")
                   versions.append(tuple(map(int, match.groups())))
-          major, minor, patch, _ = max(versions, default=(0, 0, 0, 0))
-          build = max((v[3] for v in versions), default=0) + 1
-          next_version = {
-              "major": (major + 1, 0, 0),
-              "minor": (major, minor + 1, 0),
-              "patch": (major, minor, patch + 1),
-          }[os.environ["BUMP"]]
-          name = ".".join(map(str, next_version))
-          print(f"VERSION_NAME={name}")
-          print(f"BUILD_NUMBER={build}")
-          print(f"TAG=v{name}+{build}")
-          print(f"ASSET=Book-{name}+{build}-arm64.apk")
+          major, minor, patch, _ = max(versions)
+          code = max(v[3] for v in versions) + 1
+          if code > 2100000000:
+              raise SystemExit("versionCode 超出范围")
+          version = {"major": (major+1, 0, 0), "minor": (major, minor+1, 0),
+                     "patch": (major, minor, patch+1)}[os.environ["BUMP"]]
+          print("version=" + ".".join(map(str, version)) + f"+{code}")
           PY
-
-      - &check-availability
-        name: 检查标签与 Release 是否可用
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          if git ls-remote --exit-code --refs --tags origin "refs/tags/$TAG" >/dev/null; then
-            echo "标签已存在：$TAG" >&2
-            exit 1
-          else
-            rc=$?
-            if (( rc != 2 )); then exit "$rc"; fi
-          fi
-          encoded="$(jq -nr --arg tag "$TAG" '$tag | @uri')"
-          if response="$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/$encoded" 2>&1)"; then
-            echo "Release 已存在：$TAG" >&2
-            exit 1
-          elif [[ "$response" != *'(HTTP 404)'* ]]; then
-            echo "$response" >&2
-            exit 1
-          fi
-
-      - uses: ./.github/actions/setup-flutter-android
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          android: 'true'
-
-      - name: 写入临时签名配置
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: ./.github/actions/setup-flutter-android
+      - name: 构建一次
         env:
-          RELEASE_KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
-          RELEASE_STORE_PASSWORD: ${{ secrets.RELEASE_STORE_PASSWORD }}
-          RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
-          RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
+          VERSION: ${{ steps.prepare.outputs.version }}
+        run: |
+          flutter build apk --release --no-pub --target-platform android-arm64 \
+            --build-name "${VERSION%+*}" --build-number "${VERSION#*+}"
+      - if: always()
+        run: rm -f "$RUNNER_TEMP/ci.jks" android/key.properties
+      - id: upload
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: intermediate-${{ github.run_attempt }}
+          path: build/app/outputs/flutter-apk/app-release.apk
+          retention-days: 1
+          if-no-files-found: error
+
+  sign:
+    needs: build
+    environment: production
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      artifact: ${{ steps.upload.outputs.artifact-id }}
+      sha256: ${{ steps.verify.outputs.sha256 }}
+    env:
+      VERSION: ${{ needs.build.outputs.version }}
+      APK: Book-${{ needs.build.outputs.version }}-arm64.apk
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.build.outputs.artifact }}
+          merge-multiple: true
+          digest-mismatch: error
+      - name: 替换临时签名
+        env:
+          KEYSTORE: ${{ secrets.PROD_KEYSTORE_BASE64 }}
+          STORE_PASS: ${{ secrets.PROD_STORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.PROD_KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.PROD_KEY_PASSWORD }}
         run: |
           set -euo pipefail
           umask 077
-          set -C
-          for key in RELEASE_KEYSTORE_BASE64 RELEASE_STORE_PASSWORD RELEASE_KEY_ALIAS RELEASE_KEY_PASSWORD; do
-            value="${!key:-}"
-            [[ -n "$value" && "$value" != *$'\n'* && "$value" != *$'\r'* ]] ||
-              { echo "签名配置缺失或包含换行：$key" >&2; exit 1; }
-          done
-          [[ ! -e android/release-signing.keystore && ! -e android/key.properties ]] ||
-            { echo '签名文件已存在' >&2; exit 1; }
-          printf '%s' "$RELEASE_KEYSTORE_BASE64" | tr -d ' \t' | base64 -d > android/release-signing.keystore
-          test -s android/release-signing.keystore
-          printf 'storeFile=release-signing.keystore\nstorePassword=%s\nkeyAlias=%s\nkeyPassword=%s\n' \
-            "$RELEASE_STORE_PASSWORD" "$RELEASE_KEY_ALIAS" "$RELEASE_KEY_PASSWORD" > android/key.properties
-
-      - name: 构建正式 APK
-        run: |
-          flutter build apk --release --target-platform android-arm64 \
-            --build-name "$VERSION_NAME" --build-number "$BUILD_NUMBER"
-
-      - name: 清理签名材料
-        if: always()
-        run: rm -f android/release-signing.keystore android/key.properties
-
-      - name: 校验包名、版本、架构、签名和证书主体
+          key="$RUNNER_TEMP/release.keystore"
+          trap 'rm -f "$key"' EXIT
+          printf '%s' "${KEYSTORE:?}" | base64 -d > "$key"
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" sign --ks "$key" \
+            --ks-key-alias "${KEY_ALIAS:?}" --ks-pass env:STORE_PASS --key-pass env:KEY_PASS \
+            --out "$APK" app-release.apk
+      - name: 核对正式签名、版本与架构
+        id: verify
         run: |
           set -euo pipefail
           tools="$ANDROID_HOME/build-tools/36.0.0"
-          test -s "$APK"
-          info="$("$tools/aapt2" dump badging "$APK")"
-          package="$(grep '^package: ' <<< "$info")"
+          report=$("$tools/apksigner" verify --print-certs "$APK")
+          cert=$(sed -nE 's/^Signer #[0-9]+ certificate SHA-256 digest: //p' <<< "$report")
+          [[ "$cert" == bd0b76867b8d5063611e644adad593d90763ec86beb9b2819ea9adbf20fc310d ]]
+          info=$("$tools/aapt2" dump badging "$APK")
+          package=$(grep '^package: ' <<< "$info")
           [[ "$package" == "package: name='cn.kairox.leaf.epub' "* ]]
-          [[ "$package" == *" versionCode='$BUILD_NUMBER'"* && "$package" == *" versionName='$VERSION_NAME'"* ]]
+          [[ "$package" == *" versionCode='${VERSION#*+}'"* && "$package" == *" versionName='${VERSION%+*}'"* ]]
           [[ "$(grep '^native-code: ' <<< "$info")" == "native-code: 'arm64-v8a'" ]]
-          report="$("$tools/apksigner" verify --verbose --print-certs "$APK")"
-          subjects="$(grep -E '^Signer #[0-9]+ certificate DN: ' <<< "$report")"
-          python3 - "$subjects" <<'PY'
-          import re, sys
-          subject = sys.argv[1]
-          names = re.findall(r'(?:^|(?<!\\),\s*)CN=([^,]+)', subject.removeprefix('Signer #1 certificate DN: '))
-          if '\n' in subject or not subject.startswith('Signer #1 certificate DN: ') or names != ['Kairo Book Release']:
-              raise SystemExit('签名证书 CN 或签名者数量不符')
-          PY
-          cp "$APK" "$RUNNER_TEMP/$ASSET"
-          echo "SHA256=$(sha256sum "$RUNNER_TEMP/$ASSET" | cut -d' ' -f1)" >> "$GITHUB_ENV"
+          sha=$(sha256sum "$APK" | cut -d' ' -f1)
+          echo "sha256=$sha" >> "$GITHUB_OUTPUT"
+          jq -n --arg version "$VERSION" --arg apk "$APK" --arg sha "$sha" --arg cert "$cert" \
+            --arg commit "$GITHUB_SHA" --argjson size "$(stat -c %s "$APK")" \
+            '{package:"cn.kairox.leaf.epub",version:$version,versionName:($version|split("+")[0]),
+              versionCode:($version|split("+")[1]|tonumber),abi:"arm64",apk:$apk,apk_size:$size,
+              apk_sha256:$sha,cert_sha256:$cert,source_commit:$commit,source_dirty:false,built_at_utc:(now|todate)}' \
+            > "$APK.manifest.json"
+      - id: upload
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: verified-${{ github.run_attempt }}
+          path: |
+            Book-*.apk
+            Book-*.apk.manifest.json
+          retention-days: 1
+          if-no-files-found: error
 
-      - *check-availability
-
-      - name: 发布已验证提交的标签与附件
+  publish:
+    needs: [build, sign]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.sign.outputs.artifact }}
+          merge-multiple: true
+          digest-mismatch: error
+      - name: 创建标签并核对草稿附件后发布
         env:
           GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: v${{ needs.build.outputs.version }}
+          APK: Book-${{ needs.build.outputs.version }}-arm64.apk
+          SHA: ${{ needs.sign.outputs.sha256 }}
         run: |
           set -euo pipefail
-          [[ "$(git rev-parse HEAD)" == "$GITHUB_SHA" ]]
-          git tag "$TAG" "$GITHUB_SHA"
-          git push origin "refs/tags/$TAG"
-          printf '版本：%s\n\n包名：cn.kairox.leaf.epub\n\n架构：arm64-v8a\n\n源码提交：%s\n\nAPK SHA-256：%s\n' \
-            "$TAG" "$GITHUB_SHA" "$SHA256" > "$RUNNER_TEMP/notes.md"
-          gh release create "$TAG" "$RUNNER_TEMP/$ASSET" --verify-tag --title "$TAG" --notes-file "$RUNNER_TEMP/notes.md"
-          {
-            echo "## Book $TAG"
-            echo "- 提交：$GITHUB_SHA"
-            echo "- Release：$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/tag/$TAG"
-            echo "- APK：$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/download/$TAG/$ASSET"
-            echo "- SHA-256：$SHA256"
-          } >> "$GITHUB_STEP_SUMMARY"
+          repo="repos/$GH_REPO"
+          echo "$SHA  $APK" | sha256sum -c -
+          manifest=$(sha256sum "$APK.manifest.json" | cut -d' ' -f1)
+          [[ "$(gh api "$repo/commits/main" --jq .sha)" == "$GITHUB_SHA" ]]
+          gh api "$repo/git/refs" -f ref="refs/tags/$TAG" -f sha="$GITHUB_SHA" --silent
+          echo "Tag: $TAG · $GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"
+          gh release create "$TAG" "$APK" "$APK.manifest.json" --verify-tag --draft \
+            --title "$TAG" --notes "Commit: $GITHUB_SHA · APK SHA-256: $SHA"
+          verify_release() {
+            [[ "$(gh api "$repo/git/ref/tags/$TAG" --jq .object.sha)" == "$GITHUB_SHA" ]] || return 1
+            gh release view "$TAG" --json assets,isDraft,url | jq -er \
+              --argjson draft "$1" --arg apk "$APK" --arg sha "sha256:$SHA" --arg manifest "sha256:$manifest" \
+              'select(.isDraft == $draft and (.assets|length == 2) and
+               any(.assets[]; .name == $apk and .digest == $sha) and
+               any(.assets[]; .name == ($apk+".manifest.json") and .digest == $manifest)) | .url'
+          }
+          verify_release true
+          gh release edit "$TAG" --draft=false
+          verify_release false >> "$GITHUB_STEP_SUMMARY"
+          echo "APK SHA-256: $SHA" >> "$GITHUB_STEP_SUMMARY"

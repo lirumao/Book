@@ -1,34 +1,21 @@
 name: Book toolchain
-description: 准备 Flutter 依赖，按任务需要配置 Java 与 Android SDK
-inputs:
-  android:
-    description: 是否运行 Gradle 或构建 Android 应用
-    default: 'false'
+description: 准备 Flutter、Android SDK 与依赖缓存，供 CI 和发布任务复用
 runs:
   using: composite
   steps:
-    - if: inputs.android == 'true'
-      uses: actions/setup-java@v4
+    - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
       with:
         distribution: temurin
         java-version: '21'
-        cache: gradle
+        cache: ${{ github.event_name != 'workflow_dispatch' && 'gradle' || '' }}
 
-    - uses: subosito/flutter-action@v2
+    - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
       with:
         channel: stable
         flutter-version: '3.47.7'
-        cache: true
-        pub-cache: false
-
-    - uses: actions/cache@v4
-      with:
-        path: ~/.pub-cache
-        key: pub-${{ runner.os }}-${{ hashFiles('pubspec.lock') }}
-        restore-keys: pub-${{ runner.os }}-
+        cache: ${{ github.event_name != 'workflow_dispatch' }}
 
     - name: 补齐 Android SDK 组件
-      if: inputs.android == 'true'
       shell: bash
       run: |
         set -euo pipefail
@@ -50,9 +37,29 @@ runs:
         yes | "${cmd[@]}" --licenses >/dev/null
         status=("${PIPESTATUS[@]}")
         set -e
-        if (( status[1] != 0 )); then exit "${status[1]}"; fi
-        if (( status[0] != 0 && status[0] != 141 )); then exit "${status[0]}"; fi
+        # 仅忽略 yes 在 sdkmanager 结束读取后的 SIGPIPE(141)；sdkmanager 自身错误必须失败。
+        if (( status[1] != 0 )); then
+          echo "sdkmanager --licenses 失败：${status[1]}" >&2
+          exit "${status[1]}"
+        fi
+        if (( status[0] != 0 && status[0] != 141 )); then
+          echo "yes 管道异常退出：${status[0]}" >&2
+          exit "${status[0]}"
+        fi
         "${cmd[@]}" --install "${missing[@]}"
 
-    - shell: bash
-      run: flutter pub get
+    - name: 锁定依赖并准备一次性构建证书
+      shell: bash
+      run: |
+        set -euo pipefail
+        flutter pub get --enforce-lockfile
+        git diff --exit-code -- pubspec.lock
+        printf 'flutter.sdk=%s\n' "$FLUTTER_ROOT" > android/local.properties
+        # Gradle 要求 Release 有签名配置。正式签名在独立 runner 完成。
+        umask 077
+        set -C
+        keytool -genkeypair -keystore "$RUNNER_TEMP/ci.jks" -alias ci \
+          -keyalg RSA -keysize 2048 -validity 1 -dname 'CN=Book CI' \
+          -storepass temporary -keypass temporary
+        printf 'storeFile=%s/ci.jks\nstorePassword=temporary\nkeyAlias=ci\nkeyPassword=temporary\n' \
+          "$RUNNER_TEMP" > android/key.properties

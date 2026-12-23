@@ -3,80 +3,86 @@ on:
   push:
     branches: [main]
   pull_request:
+    branches: [main]
   workflow_dispatch:
 
 permissions:
   contents: read
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
-  changes:
+  check:
+    name: Book CI
     runs-on: ubuntu-latest
-    timeout-minutes: 5
-    outputs:
-      code: ${{ steps.scope.outputs.code }}
-      android: ${{ steps.scope.outputs.android }}
+    timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          fetch-depth: 0
-      - id: scope
-        name: 识别检查范围
+          persist-credentials: false
+          fetch-depth: 2
+
+      - name: 检查变更与仓库文件
         env:
-          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          BASE: ${{ github.event.pull_request.base.sha }}
         run: |
           set -euo pipefail
-          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
-            printf 'code=true\nandroid=true\n' >> "$GITHUB_OUTPUT"
-            exit 0
+          git ls-files -z > "$RUNNER_TEMP/tracked"
+          if grep -ziEq '(^build/|(^|/)(key\.properties|local\.properties|\.env(\..*)?|.*\.(keystore|jks|p12|pfx|apk|aab))$)' "$RUNNER_TEMP/tracked"; then
+            echo '::error::禁止跟踪签名材料、本地配置或构建产物'
+            exit 1
           fi
-          files="$RUNNER_TEMP/changed"
-          if [[ "$BASE" == 0000000000000000000000000000000000000000 ]]; then
-            git show --pretty='' --name-only -z HEAD > "$files"
-          else
-            git cat-file -e "${BASE}^{commit}" 2>/dev/null || git fetch --no-tags origin "$BASE"
-            range="$BASE..HEAD"
-            if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then range="$BASE...HEAD"; fi
-            git diff --name-only -z "$range" > "$files"
+          test -x android/gradlew
+          # PR 检出的是合并结果，第一父提交是目标分支。只有明确的文档差异可以跳过构建。
+          if [[ "$GITHUB_EVENT_NAME" == pull_request && "$BASE" == "$(git rev-parse HEAD^1)" ]]; then
+            git diff --check "$BASE" HEAD
+            git diff --no-renames --name-only -z "$BASE" HEAD > "$RUNNER_TEMP/paths"
+            if [[ -s "$RUNNER_TEMP/paths" ]]; then
+              while IFS= read -r -d '' path; do
+                case "$path" in
+                  README.md|AGENTS.md|docs/*.md|docs/screenshots/*.png) ;;
+                  *) exit 0 ;;
+                esac
+              done < "$RUNNER_TEMP/paths"
+              echo 'DOCS_ONLY=yes' >> "$GITHUB_ENV"
+            fi
           fi
-          code=false
-          android=false
-          while IFS= read -r -d '' path; do
-            case "$path" in
-              docs/*|*.md|LICENSE) ;;
-              *) code=true ;;
-            esac
-            if [[ "$path" == android/* ]]; then android=true; fi
-          done < "$files"
-          printf 'code=%s\nandroid=%s\n' "$code" "$android" >> "$GITHUB_OUTPUT"
 
-  flutter:
-    needs: changes
-    if: needs.changes.outputs.code == 'true'
-    runs-on: ubuntu-latest
-    timeout-minutes: 45
-    steps:
-      - uses: actions/checkout@v4
+      - name: 核对 Dart 与 Android 通道方法
+        if: env.DOCS_ONLY != 'yes'
+        run: |
+          python3 - <<'PY'
+          import re
+          from pathlib import Path
+          dart = "\n".join(p.read_text() for p in Path("lib").rglob("*.dart"))
+          calls = set(re.findall(r"(?:\.invoke(?:Map|List)?Method(?:<[^>()]*>)?|_invoke)\(\s*'([^']+)'", dart))
+          java = Path("android/app/src/main/java/cn/kairox/leaf/MainActivity.java").read_text()
+          switch = java.split("switch(c.method)", 1)[1].split("default:r.notImplemented()", 1)[0]
+          cases = set(re.findall(r'case "([^"]+)"', switch))
+          if not cases or calls != cases:
+              raise SystemExit(f"通道不匹配：仅 Dart {calls-cases}，仅 Android {cases-calls}")
+          PY
+
       - uses: ./.github/actions/setup-flutter-android
+        if: env.DOCS_ONLY != 'yes'
       - run: flutter analyze --no-pub
+        if: env.DOCS_ONLY != 'yes'
       - run: flutter test --no-pub
-
-  android-jvm:
-    needs: changes
-    if: needs.changes.outputs.code == 'true' && needs.changes.outputs.android == 'true'
-    runs-on: ubuntu-latest
-    timeout-minutes: 45
-    steps:
-      - uses: actions/checkout@v4
-      - uses: ./.github/actions/setup-flutter-android
-        with:
-          android: 'true'
-      - name: 生成 Gradle 所需的 Flutter 路径并运行 JVM 单测
-        working-directory: android
+        if: env.DOCS_ONLY != 'yes'
+      - name: Android JVM 测试
+        if: env.DOCS_ONLY != 'yes'
+        run: android/gradlew -p android :app:testDebugUnitTest --no-daemon --console=plain
+      - name: ARM64 构建验证
+        id: apk
+        if: env.DOCS_ONLY != 'yes'
+        run: flutter build apk --release --no-pub --target-platform android-arm64
+      - name: 汇总
+        if: always()
+        env:
+          RESULT: ${{ job.status }}
+          APK: ${{ steps.apk.outcome }}
         run: |
-          set -euo pipefail
-          flutter_bin="$(command -v flutter)"
-          printf 'flutter.sdk=%s\n' "$(dirname "$(dirname "$flutter_bin")")" > local.properties
-          ./gradlew :app:testDebugUnitTest --no-daemon --console=plain
+          rm -f "$RUNNER_TEMP/ci.jks" android/key.properties
+          echo "Book CI：$RESULT · $GITHUB_SHA · APK: $APK" >> "$GITHUB_STEP_SUMMARY"
+          [[ "$GITHUB_EVENT_NAME" == pull_request && "${DOCS_ONLY:-}" == yes ]] || [[ "$APK" == success ]]
