@@ -1,0 +1,30 @@
+# 签名与本地凭据，绝不入库
+*.keystore
+*.jks
+*.p12
+*.pfx
+key.properties
+local.properties
+.env
+.env.*
+
+# Flutter / Gradle / Python 生成物与缓存
+/.flutter-plugins-dependencies
+**/.dart_tool/
+**/build/
+**/.gradle/
+**/.cxx/
+**/__pycache__/
+*.pyc
+.idea/
+.DS_Store
+Thumbs.db
+
+# 安装包与测试证据
+*.apk
+*.idsig
+/evidence/
+
+# 工具链与编辑器临时文件
+*.log
+*.tmp

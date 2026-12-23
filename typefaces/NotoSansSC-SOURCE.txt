@@ -1,0 +1,7 @@
+Font: Noto Sans SC Regular (思源黑体 / Noto Sans CJK SC)
+File: NotoSansSC-Regular.otf
+License: SIL Open Font License 1.1 (OFL-1.1), see docs/third-party/NotoSansSC-OFL-1.1.txt and docs/LICENSES.md
+Upstream repository: https://github.com/notofonts/noto-cjk
+Upstream path: Sans/SubsetOTF/SC/NotoSansSC-Regular.otf
+Upstream commit: f8d157532fbfaeda587e826d4cd5b21a49186f7c
+SHA-256: faa6c9df652116dde789d351359f3d7e5d2285a2b2a1f04a2d7244df706d5ea9

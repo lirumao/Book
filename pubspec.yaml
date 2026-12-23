@@ -1,0 +1,33 @@
+name: leaf
+version: 0.1.72+77
+publish_to: none
+environment:
+  sdk: ^3.11.0
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_localizations:
+    sdk: flutter
+  cupertino_icons: 1.0.8
+  xml: 6.5.0
+  html: ^0.15.6
+  crypto: 3.0.6
+  characters: ^1.4.1
+  liquid_glass_renderer: 0.1.1-dev.17
+  vibration: 3.3.0
+  haptic_feedback: 1.0.0
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+flutter:
+  assets:
+    - assets/
+    - typefaces/NotoSansSC-SOURCE.txt
+  shaders:
+    - shaders/turn.frag
+    - shaders/dock.frag
+  fonts:
+    - family: LeafNotoSansSC
+      fonts:
+        - asset: typefaces/NotoSansSC-Regular.otf
+          weight: 400
