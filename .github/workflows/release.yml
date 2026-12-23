@@ -90,7 +90,7 @@ jobs:
 
   sign:
     needs: build
-    environment: production
+    if: github.ref == 'refs/heads/main' && github.repository == 'lirumao/Book'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     outputs:
@@ -107,10 +107,10 @@ jobs:
           digest-mismatch: error
       - name: 替换临时签名
         env:
-          KEYSTORE: ${{ secrets.PROD_KEYSTORE_BASE64 }}
-          STORE_PASS: ${{ secrets.PROD_STORE_PASSWORD }}
-          KEY_ALIAS: ${{ secrets.PROD_KEY_ALIAS }}
-          KEY_PASS: ${{ secrets.PROD_KEY_PASSWORD }}
+          KEYSTORE: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
+          STORE_PASS: ${{ secrets.RELEASE_STORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.RELEASE_KEY_PASSWORD }}
         run: |
           set -euo pipefail
           umask 077
