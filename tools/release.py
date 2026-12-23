@@ -4,9 +4,12 @@
     python tools/release.py check
     python tools/release.py release [--bump patch|minor|major] [--no-bump]
                                     [--same-version] [--abi arm64]
+                                    [--skip-quality] [--online]
 
 release 会先执行完整质量门禁（tools/quality.py check）与签名资产预检，
 再递增版本、离线构建、校验包名/版本/签名/架构并归档。
+--skip-quality 仅用于质量门禁已在独立任务中通过的云端构建；
+--online 仅用于全新云端 Runner 在线拉取依赖，本地默认仍为离线。
 """
 from __future__ import annotations
 
@@ -50,6 +53,13 @@ def run(args: list[str] | str, **kwargs) -> subprocess.CompletedProcess[str]:
         shell=os.name == "nt" and isinstance(command, str),
         **kwargs,
     )
+
+
+def pub_get_command(online: bool = False) -> list[str]:
+    command = ["flutter", "pub", "get"]
+    if not online:
+        command.append("--offline")
+    return command
 
 
 def parse_version(text: str) -> tuple[int, int, int, int]:
@@ -448,7 +458,8 @@ def cmd_release(args: argparse.Namespace) -> None:
     with ReleaseLock(lock_path()):
         signing_preflight()
         source_commit, source_dirty = git_source_state()
-        run_quality_checks()
+        if not bool(getattr(args, "skip_quality", False)):
+            run_quality_checks()
         current, target, dest = resolve_target(args)
         version_text = f"{target[0]}.{target[1]}.{target[2]}+{target[3]}"
         if args.same_version:
@@ -460,7 +471,7 @@ def cmd_release(args: argparse.Namespace) -> None:
             print(f"版本已递增: {'.'.join(map(str, current[:3]))}+{current[3]} -> {version_text}")
 
         try:
-            run(["flutter", "pub", "get", "--offline"])
+            run(pub_get_command(bool(getattr(args, "online", False))))
             build_args = ["flutter", "build", "apk", "--release"]
             if args.abi == "arm64":
                 build_args += ["--target-platform", "android-arm64"]
@@ -499,6 +510,16 @@ def main() -> None:
     release.add_argument("--no-bump", action="store_true", help="重试同一未交付版本")
     release.add_argument("--same-version", action="store_true", help="同版本其他 ABI 复用版本号")
     release.add_argument("--abi", choices=("arm64", "universal"), default="arm64")
+    release.add_argument(
+        "--skip-quality",
+        action="store_true",
+        help="跳过构建前质量门禁（仅用于质量门禁已在独立任务中通过的云端发布）",
+    )
+    release.add_argument(
+        "--online",
+        action="store_true",
+        help="在线拉取 Flutter 依赖（云端 Runner 使用；本地默认离线）",
+    )
     args = parser.parse_args()
     if args.command == "check":
         cmd_check(args)

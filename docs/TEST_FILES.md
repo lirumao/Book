@@ -26,6 +26,7 @@
 | `test/support/leaf_stats_fixture.dart` | 上述测试共享的统计渠道与临时目录夹具 | 模拟 `leaf/history.v1` 渠道、合成书库与事件数据、保存回执与失败注入、证据模式字体与图标加载、可选可返回路由与开发网格辅助线 |
 | `test/support/epub_fixture.dart` | EPUB 2/3 程序化测试语料构造器 | 内存中的中文/特殊字符正文、嵌套目录、插图、封面、CSS、EPUB 3 导航与 EPUB 2 NCX；支持覆盖/移除条目注入异常样本 |
 | `tools/tests/test_engineering.py` | 工程自动化工具回归 | 版本解析/递增/冲突校验/同版本复用、发布并发锁、原子归档与 SHA-256/来源清单、归档防覆盖、Flutter/工具/Android 测试登记、leaf 原生契约、增量测试映射 |
+| `tools/tests/test_cloud_release.py` | 云端发布与轻量标签发版回归 | 标签格式与 pubspec 严格一致校验、提交必须在 main 且工作区干净、Release 存在性 API 区分 404/错误、签名材料还原/拒绝覆盖/无值输出/清理、来源清单字段与证书/干净状态校验、gh release 命令复用、已存在 Release 阻止上传、版本单调递增与标签防复用、原子推送不带 force、quality/release 在线模式与本地离线默认回归 |
 | `android/app/src/test/java/cn/kairox/leaf/EpubArchiveTest.java` | Android EPUB 原生导入与资源边界 JVM 回归 | 内容寻址暂存与重复导入复用、临时文件清理、文本/可选用资源落盘、路径穿越/绝对路径/反斜杠/文件目录冲突拒绝、DRM 拒绝与字体混淆跳过、首章预览预算、损坏 ZIP/缺失容器拒绝、`fixtures/*.epub` 真实语料暂存 |
 | `android/app/src/test/java/cn/kairox/leaf/LeafBackupArchiveTest.java` | Android 完整备份归档 JVM 回归 | 原文件/自定义封面导出、校验清单验证、暂存与发布、幂等恢复、冲突不覆盖、元数据/资源篡改与截断/缺索引拒绝并清理暂存、非法路径与无效封面拒绝、空元数据/缺失原文件失败 |
 | `android/app/src/test/java/cn/kairox/leaf/TxtDecodingTest.java` | Android TXT 编码识别 JVM 回归 | UTF-8/UTF-16LE/BE BOM、无标记 UTF-16 ASCII 猜测、GB18030/Big5、强制编码与 BOM 冲突、UTF-32/空/超 5MB/不支持编码拒绝、NUL 与不可解码二进制拒绝 |
@@ -46,7 +47,7 @@
 | 交互音效 | 14 类提示音 × 4 种风格合成、上下文整形、设置持久化与主题切换 | `leaf_sound_test.dart`（含离线参考逐样本比对） | AudioTrack 低延迟混音与音频焦点/蓝牙切换仍以人工验证为主 |
 | 交互触觉 | 上游语义映射、禁用取消、冷却去重、能力降级与设置持久化 | `leaf_haptics_test.dart`（渠道级真实插件调用与设置面板） | 马达手感与不同厂商触觉强度以人工验证为主 |
 | 视觉与适配 | 设计令牌单一来源与主题映射、编辑式统计页、320dp/2 倍字号/深色、空态与可读性 | `leaf_design_tokens_test.dart`、`leaf_statistics_ui_test.dart`、`leaf_stats_archive_ui_test.dart`、`leaf_day_page_ui_test.dart` | 动 UI 前运行对应用例并遵循 `docs/DESIGN_SYSTEM.md`，用 `LEAF_STATS_CAPTURE_DIR=build/evidence/...` 留存截图对照；使用黄金快照时注意渲染平台差异 |
-| 发布与签名 | 版本单调递增、冲突阻止、并发发布锁、ARM64/证书校验、SHA-256、源码提交对应、防覆盖归档 | `tools/tests/test_engineering.py`（版本/锁/原子归档/来源清单）、`quality.py contracts`、`build_apk.py --dry-run` | 真实 APK 签名与产物校验仍由正式构建执行 |
+| 发布与签名 | 版本单调递增、冲突阻止、并发发布锁、标签与版本一致、ARM64/证书校验、SHA-256、源码提交对应、防覆盖归档、云端 Release 防重复 | `tools/tests/test_engineering.py`（版本/锁/原子归档/来源清单）、`tools/tests/test_cloud_release.py`（标签/在线门禁/签名还原/发布预检）、`quality.py contracts`、`tag_release.py --dry-run` | 真实 APK 签名与产物校验由云端正式构建或本地应急构建执行 |
 
 ## 运行与验证
 
@@ -56,6 +57,6 @@
 - `test/support/` 下的夹具由测试文件导入，不单独运行。修改统计查询或删除协议时同步维护 `leaf_stats_fixture.dart`；修改 EPUB 解析契约时同步维护 `epub_fixture.dart`。
 - 工具自测：`python -m unittest discover -s tools/tests -p "test_*.py" -v`
 - Android JVM 测试：`python tools/quality.py android-jvm`（离线 Gradle `:app:testDebugUnitTest`）
-- 工程门禁：`python tools/quality.py check`（契约、工具自测、Android JVM、依赖、静态分析、全量 Flutter）
+- 工程门禁：`python tools/quality.py check`（本地默认离线：契约、工具自测、依赖、Android JVM、静态分析、全量 Flutter）；云端 CI/发布使用同一入口加 `--online`
 - 增量门禁：`python tools/quality.py incremental [--base REV]`（按变更运行工具自测、Android JVM 与相关 Flutter 测试，公共核心回退全量）
 - 图形测试仅在设置 `LEAF_STATS_CAPTURE_DIR` 时输出截图到该目录；默认不产生文件。

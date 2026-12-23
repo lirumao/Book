@@ -1,9 +1,12 @@
 """Book 质量检查入口：契约检查、全量检查与增量检查。
 
 用法:
-    python tools/quality.py check
+    python tools/quality.py check [--online]
     python tools/quality.py incremental [--base REV]
     python tools/quality.py contracts
+
+默认使用本地离线缓存（flutter pub get --offline、Gradle --offline）；
+--online 用于全新云端 Runner，在线拉取依赖，不改变本地默认行为。
 """
 from __future__ import annotations
 
@@ -462,8 +465,25 @@ def _run_step(args: list[str], *, cwd: Path = ROOT) -> int:
     return 0
 
 
-def _prepare_flutter() -> int:
-    return _run_step(["flutter", "pub", "get", "--offline"])
+def flutter_pub_get_command(online: bool = False) -> list[str]:
+    command = ["flutter", "pub", "get"]
+    if not online:
+        command.append("--offline")
+    return command
+
+
+def gradle_jvm_command(online: bool = False) -> list[str]:
+    command = [str(_gradlew()), ":app:testDebugUnitTest"]
+    if not online:
+        command.append("--offline")
+    else:
+        command.append("--no-daemon")
+    command.append("--console=plain")
+    return command
+
+
+def _prepare_flutter(online: bool = False) -> int:
+    return _run_step(flutter_pub_get_command(online))
 
 
 def _analyze() -> int:
@@ -484,12 +504,9 @@ def _gradlew() -> Path:
     return ROOT / "android" / ("gradlew.bat" if os.name == "nt" else "gradlew")
 
 
-def _run_android_jvm() -> int:
+def _run_android_jvm(online: bool = False) -> int:
     print("==> Android 原生 JVM 单元测试")
-    return _run_step(
-        [str(_gradlew()), ":app:testDebugUnitTest", "--offline", "--console=plain"],
-        cwd=ROOT / "android",
-    )
+    return _run_step(gradle_jvm_command(online), cwd=ROOT / "android")
 
 
 def cmd_contracts(args: argparse.Namespace) -> int:
@@ -497,10 +514,11 @@ def cmd_contracts(args: argparse.Namespace) -> int:
 
 
 def cmd_android_jvm(args: argparse.Namespace) -> int:
-    return _run_android_jvm()
+    return _run_android_jvm(bool(getattr(args, "online", False)))
 
 
 def cmd_check(args: argparse.Namespace) -> int:
+    online = bool(getattr(args, "online", False))
     print("==> 工程契约")
     if not print_contracts(run_contracts(ROOT)):
         return 1
@@ -508,11 +526,15 @@ def cmd_check(args: argparse.Namespace) -> int:
     code = _run_tool_tests()
     if code:
         return code
-    code = _run_android_jvm()
+    print("==> 依赖获取" + ("（在线）" if online else "（离线）"))
+    code = _prepare_flutter(online)
     if code:
         return code
-    print("==> 依赖与静态分析")
-    code = _prepare_flutter() or _analyze()
+    code = _run_android_jvm(online)
+    if code:
+        return code
+    print("==> 静态分析")
+    code = _analyze()
     if code:
         return code
     print("==> 全量 Flutter 测试")
@@ -588,8 +610,18 @@ def main() -> int:
     parser = argparse.ArgumentParser(description="Book 工程契约与质量检查")
     sub = parser.add_subparsers(dest="command", required=True)
     sub.add_parser("contracts", help="仅执行静态工程契约检查")
-    sub.add_parser("check", help="执行契约、工具自测、Android JVM、静态分析、全量 Flutter 测试")
-    sub.add_parser("android-jvm", help="仅执行 Android 原生 JVM 单元测试")
+    check = sub.add_parser("check", help="执行契约、工具自测、依赖获取、Android JVM、静态分析、全量 Flutter 测试")
+    check.add_argument(
+        "--online",
+        action="store_true",
+        help="在线拉取 Flutter/Gradle 依赖（云端 Runner 使用；本地默认离线）",
+    )
+    android_jvm = sub.add_parser("android-jvm", help="仅执行 Android 原生 JVM 单元测试")
+    android_jvm.add_argument(
+        "--online",
+        action="store_true",
+        help="在线运行 Gradle（云端 Runner 使用；本地默认离线）",
+    )
     incremental = sub.add_parser("incremental", help="按 Git 变更运行契约、分析与相关测试")
     incremental.add_argument(
         "--base",
