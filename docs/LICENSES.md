@@ -1,110 +1,55 @@
 # 来源与许可证
 
-Flutter、Dart 与其引擎使用各自随附授权，声明见 `docs/third-party/Flutter-LICENSE`、`docs/third-party/NOTICES.Z`，引擎元数据见 `docs/third-party/engine.pom`。Cupertino Icons 1.0.8 使用 MIT。Dart 包及传递依赖版本见 `pubspec.lock`；`liquid_glass_renderer` 与参考实现的许可证文本位于 `docs/third-party/`。Android SDK 使用平台 API；AndroidX、Kotlin 标准库及其他传递依赖按其随附许可证（通常为 Apache-2.0）分发，发布前应核对二进制内 NOTICE 与传递依赖声明。
+本项目作者原创的代码与自有资产采用 [PolyForm Noncommercial License 1.0.0](../LICENSE)；第三方内容不适用该许可证，继续适用各自原许可证。
 
-交互音效配方与离线合成方法移植自 Cuelume 0.2.10（Copyright (c) 2026 Daniel Belyi，MIT License，https://github.com/danielwh2/cuelume），许可证全文见 `docs/third-party/Cuelume-LICENSE.txt`。应用不打包音频文件，音效在设备本机合成并通过 Android AudioTrack 播放，不引入额外依赖。
+## 运行时与依赖
 
-交互触觉直接集成上游 Flutter 插件：`haptic_feedback` 1.0.0（Copyright (c) 2023 Joachim Nohl，BSD-3-Clause，https://github.com/nohli/haptic_feedback）用于语义触觉，`vibration` 3.3.0（Copyright (c) 2018 Benjamin Dean 及 device_info_plus 适配部分，BSD-2-Clause/BSD-3-Clause，https://github.com/benjamindean/flutter_vibration）用于设备能力检测、取消、回退预设与振幅控制；许可证全文分别见 `docs/third-party/haptic_feedback-1.0.0-LICENSE.txt`、`docs/third-party/vibration-3.3.0-LICENSE.txt`，传递依赖 `vibration_platform_interface` 0.2.0 与 `plugin_platform_interface` 2.1.8 许可证文本位于同目录。本应用不复制、修改或重写上游震动波形与预设。
+Flutter、Dart 与引擎声明见 [Flutter-LICENSE](third-party/Flutter-LICENSE)、[NOTICES.Z](third-party/NOTICES.Z)，引擎元数据见 [engine.pom](third-party/engine.pom)。Dart 依赖版本见[锁文件](../pubspec.lock)。Cupertino Icons 使用 MIT。[原生玻璃](../lib/book_native_glass.dart)使用 [liquid_glass_renderer](third-party/liquid_glass_renderer-0.1.1-dev17-LICENSE.txt)，组合方式改编自 [Souvik Biswas 的 MIT 示例](third-party/sbis04-liquid-glass-demo-LICENSE.txt)。
 
-默认封面为 `assets/0.webp` 至 `41.webp`，均为项目作者使用 AI 生成的自有资产；文字由运行时排版添加，原始画稿不随应用分发。启动图标为自绘矢量，可编辑源文件为 `tools/book-icon/book-mark.svg`。
+AndroidX、Kotlin 标准库及其他传递依赖按各自随附许可分发。
 
-公开版默认内置开源字体思源黑体 / Noto Sans SC（`typefaces/NotoSansSC-Regular.otf`），取自官方仓库 `https://github.com/notofonts/noto-cjk`（路径 `Sans/SubsetOTF/SC/NotoSansSC-Regular.otf`，提交 `f8d157532fbfaeda587e826d4cd5b21a49186f7c`，SHA-256 `faa6c9df652116dde789d351359f3d7e5d2285a2b2a1f04a2d7244df706d5ea9`），详见[字体来源说明](../typefaces/NotoSansSC-SOURCE.txt)。该字体按 **SIL Open Font License 1.1（OFL-1.1）** 授权分发，单独许可证文件见 `docs/third-party/NotoSansSC-OFL-1.1.txt`，完整文本附于文末。应用不内置任何第三方专有字体；用户在设备端通过「字体管理」自行导入的本地 `.ttf`/`.otf` 字体仅保存在本机应用私有目录，不随源码或安装包分发。
+## 音效与触觉
 
-四本 EPUB 原始文件来自 Project Gutenberg，文件内保留来源、使用条件和法律声明，详见 `fixtures/README.md`，仅供测试，不打入应用。开源阅读器与卷页工程仅用于研究，不随应用分发；上游自测日志不代表本产品通过等效测试。
+交互音效配方与离线合成方法移植自 Cuelume 0.2.10（Copyright (c) 2026 Daniel Belyi，MIT），许可证见 [Cuelume-LICENSE.txt](third-party/Cuelume-LICENSE.txt)。应用不打包音频文件，音效在设备本机合成并通过 Android AudioTrack 播放。
 
-## SIL Open Font License 1.1（Noto Sans SC / 思源黑体）
+交互触觉直接集成上游 Flutter 插件：`haptic_feedback` 1.0.0（Copyright (c) 2023 Joachim Nohl，BSD-3-Clause）用于语义触觉，许可证见 [haptic_feedback-1.0.0-LICENSE.txt](third-party/haptic_feedback-1.0.0-LICENSE.txt)；`vibration` 3.3.0（Copyright (c) 2018 Benjamin Dean 及 device_info_plus 适配部分，BSD-2-Clause/BSD-3-Clause）用于设备能力检测、取消、回退预设与振幅控制，许可证见 [vibration-3.3.0-LICENSE.txt](third-party/vibration-3.3.0-LICENSE.txt)。传递依赖 `vibration_platform_interface` 0.2.0 与 `plugin_platform_interface` 2.1.8 的许可证分别见 [vibration_platform_interface-0.2.0-LICENSE.txt](third-party/vibration_platform_interface-0.2.0-LICENSE.txt)、[plugin_platform_interface-2.1.8-LICENSE.txt](third-party/plugin_platform_interface-2.1.8-LICENSE.txt)。本应用不复制、修改或重写上游震动波形与预设。
 
-```text
-This Font Software is licensed under the SIL Open Font License,
-Version 1.1.
+## 封面、图标与字体
 
-This license is copied below, and is also available with a FAQ at:
-http://scripts.sil.org/OFL
+默认封面为 `assets/0.webp` 至 `assets/41.webp`，标注为项目作者使用 AI 生成的自有资产；文字由运行时排版添加，原始画稿不随应用分发。启动图标的正式源为 [book-icon.jpg](../tools/book-icon/book-icon.jpg)，由该文件生成各密度 Android 资源。
 
------------------------------------------------------------
-SIL OPEN FONT LICENSE Version 1.1 - 26 February 2007
------------------------------------------------------------
+默认内置开源字体思源黑体 / Noto Sans SC（`typefaces/NotoSansSC-Regular.otf`）。字体来源、上游版本、校验值与许可信息以 [NotoSansSC-SOURCE.txt](../typefaces/NotoSansSC-SOURCE.txt) 为唯一真源；字体许可证原文见 [NotoSansSC-OFL-1.1.txt](third-party/NotoSansSC-OFL-1.1.txt)。应用不内置第三方专有字体；用户通过「字体管理」导入的本地 `.ttf`/`.otf` 字体仅保存在本机应用私有目录，不随源码或安装包分发。
 
-PREAMBLE
-The goals of the Open Font License (OFL) are to stimulate worldwide
-development of collaborative font projects, to support the font
-creation efforts of academic and linguistic communities, and to
-provide a free and open framework in which fonts may be shared and
-improved in partnership with others.
+## 来源核验
 
-The OFL allows the licensed fonts to be used, studied, modified and
-redistributed freely as long as they are not sold by themselves. The
-fonts, including any derivative works, can be bundled, embedded,
-redistributed and/or sold with any software provided that any reserved
-names are not used by derivative works. The fonts and derivatives,
-however, cannot be released under any other type of license. The
-requirement for fonts to remain under this license does not apply to
-any document created using the fonts or their derivatives.
+- **适用场景**：依赖或资产变更。
+- **前置条件**：取得对应上游版本、授权记录及匹配的分发产物。
+- **执行步骤**：人工比对字体、Cuelume 和测试语料的上游原件，核对封面、图标和自制样本的权属，再按依赖清单核对 APK 内 NOTICE、归档声明及传递依赖许可。
+- **完成判据**：记录来源版本、权属证据和产物核对结果。缺少原件、授权依据或对应 APK 时将相关项标为待核。
 
-DEFINITIONS
-"Font Software" refers to the set of files released by the Copyright
-Holder(s) under this license and clearly marked as such. This may
-include source files, build scripts and documentation.
+## 测试语料来源与重取
 
-"Reserved Font Name" refers to any names specified as such after the
-copyright statement(s).
+EPUB 来自 Project Gutenberg，保留文件内附的使用条件与法律声明。[TXT](../fixtures/sample.txt) 和 [PDF](../fixtures/sample.pdf) 标注为自制样本。用途见[验证矩阵](TEST_FILES.md)。
 
-"Original Version" refers to the collection of Font Software
-components as distributed by the Copyright Holder(s).
+### 适用场景
 
-"Modified Version" refers to any derivative made by adding to,
-deleting, or substituting -- in part or in whole -- any of the
-components of the Original Version, by changing formats or by porting
-the Font Software to a new environment.
+需要重新获取或核验 `fixtures/*.epub` 测试语料时。
 
-"Author" refers to any designer, engineer, programmer, technical
-writer or other person who contributed to the Font Software.
+### 前置条件
 
-PERMISSION & CONDITIONS
-Permission is hereby granted, free of charge, to any person obtaining
-a copy of the Font Software, to use, study, copy, merge, embed,
-modify, redistribute, and sell modified and unmodified copies of the
-Font Software, subject to the following conditions:
+在仓库根目录使用 Bash 和 `curl`，可访问 Project Gutenberg。核验副本写入新的临时目录。
 
-1) Neither the Font Software nor any of its individual components, in
-Original or Modified Versions, may be sold by itself.
+### 执行步骤
 
-2) Original or Modified Versions of the Font Software may be bundled,
-redistributed and/or sold with any software, provided that each copy
-contains the above copyright notice and this license. These can be
-included either as stand-alone text files, human-readable headers or
-in the appropriate machine-readable metadata fields within text or
-binary files as long as those fields can be easily viewed by the user.
-
-3) No Modified Version of the Font Software may use the Reserved Font
-Name(s) unless explicit written permission is granted by the
-corresponding Copyright Holder. This restriction only applies to the
-primary font name as presented to the users.
-
-4) The name(s) of the Copyright Holder(s) or the Author(s) of the Font
-Software shall not be used to promote, endorse or advertise any
-Modified Version, except to acknowledge the contribution(s) of the
-Copyright Holder(s) and the Author(s) or with their explicit written
-permission.
-
-5) The Font Software, modified or unmodified, in part or in whole,
-must be distributed entirely under this license, and must not be
-distributed under any other license. The requirement for fonts to
-remain under this license does not apply to any document created using
-the Font Software.
-
-TERMINATION
-This license becomes null and void if any of the above conditions are
-not met.
-
-DISCLAIMER
-THE FONT SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
-EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO ANY WARRANTIES OF
-MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT
-OF COPYRIGHT, PATENT, TRADEMARK, OR OTHER RIGHT. IN NO EVENT SHALL THE
-COPYRIGHT HOLDER BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY,
-INCLUDING ANY GENERAL, SPECIAL, INDIRECT, INCIDENTAL, OR CONSEQUENTIAL
-DAMAGES, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
-FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM
-OTHER DEALINGS IN THE FONT SOFTWARE.
+```bash
+mkdir -p build
+out=$(mktemp -d build/gutenberg.XXXXXX) || exit 1
+for id in 148 23950 24264 2701; do
+  curl -fL "https://www.gutenberg.org/cache/epub/$id/pg$id-images-3.epub" -o "$out/$id.epub" || exit 1
+  sha256sum "$out/$id.epub" "fixtures/$id.epub"
+done
 ```
+
+### 完成判据
+
+逐本比对摘要，记录差异，确认容器可读、内附声明完整且[打包清单](../pubspec.yaml)未包含测试语料。

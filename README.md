@@ -1,54 +1,31 @@
 # Book
 
-一个只管把书读完的 Android 本地离线阅读器。
+Book 是 Android 本地阅读器，支持 EPUB、TXT 和 PDF。正式版面向 Android 8.0 及以上的 ARM64 设备，无网络权限，无需账号。
 
-做它最初的原因很简单：手机上想找一个没有书城、没有广告、不用登录，但翻页顺手、排版耐看的本地阅读器，挑来挑去总觉得差点意思。干脆按自己平时的阅读习惯写了一个——把精力都花在翻页手感、中文排版、批注回看，以及轻柔克制的音效和震动反馈上。
-
-## 界面预览
+[下载正式版 APK](https://github.com/lirumao/Book/releases) · [使用许可](LICENSE) · [第三方声明](docs/LICENSES.md)
 
 <table>
   <tr>
-    <td align="center"><img src="docs/screenshots/shelf.png" width="240" alt="书库" /><br />书库与艺术封面</td>
-    <td align="center"><img src="docs/screenshots/reader.png" width="240" alt="阅读页" /><br />正文排版、高亮与书签</td>
-    <td align="center"><img src="docs/screenshots/stats.png" width="240" alt="阅读统计" /><br />阅读时长与每日目标</td>
+    <td><img src="docs/screenshots/shelf.png" width="240" alt="书库与封面"></td>
+    <td><img src="docs/screenshots/reader.png" width="240" alt="正文、书签与高亮"></td>
+    <td><img src="docs/screenshots/stats.png" width="240" alt="阅读统计与目标"></td>
   </tr>
 </table>
 
-## 下载与使用
+## 导入与阅读
 
-- 安装包由版本标签触发 GitHub Actions 云端构建并发布到 [GitHub Releases](https://github.com/lirumao/Book/releases)（目前也可以按下方方式直接从源码编译）。
-- 支持 **Android 8.0 及以上（ARM64）**，应用 ID 为 `cn.kairox.leaf.epub`。
-- **完全离线**：没有网络权限，不执行书里的脚本，也不加载外部链接。导入的书、阅读进度、划线笔记和时长记录都只存在你自己的手机里，换机或留档时可以一键导出 `.leaf` 完整备份。
+- **适用场景**：在本机阅读已有文件。
+- **前置条件**：安装 APK，准备可读的本地书籍文件。
+- **执行步骤**：从书库导入，或通过系统打开、分享给 Book。在书库点选封面进入阅读，按需调整字体、纸张、翻页模式、音效和震动。
+- **完成判据**：正文可读；退出并重新打开同一本书，可继续阅读。
 
-## 做得比较用心的地方
+## 换机与备份
 
-- **本地导入，拿来就读**：支持直接导入本机 EPUB、TXT（自动识别常见中文编码）和 PDF，也支持从系统分享或文件管理器直接打开。没有原书封面的书会自动配一套素雅的内置封面，也可以换成自己的图片。
-- **跟手的卷页和耐看的排版**：默认是带纸张曲率、折痕阴影和背面透字效果的仿真卷页，也提供淡入淡出和连续滚动两种模式。字号、行距、字距、页边距、首行缩进和多种纸张底色都能细调，中英文混排和章节换页也单独处理过。
-- **不打断阅读的书签和批注**：阅读页下拉就能顺手夹上或取下书签，选中文字可以划线、记笔记，在笔记列表里点一下就能回到原文位置；哪怕后来调了字号重排，批注依然锚定在原句上。
-- **安静记下读过的每一分钟**：按日、周、月、年和全部时间汇总阅读时长与读完书目，可以设每日阅读时长和年度读完目标，翻开一本书的档案也能看清自己是什么时候读完它的。
-- **听得见、摸得着的细节反馈**：内置 4 套不同性格的交互提示音（全部由本机实时合成，不塞音频文件）和三档可调的细腻震动反馈。翻页、下拉书签、落笔高亮都有各自轻重有别的回响，不喜欢也可以随时单独关掉。
+- **适用场景**：迁移书库、阅读进度、统计、书签和批注。
+- **前置条件**：准备可写入的保存位置；目标设备已有数据时先单独备份。
+- **执行步骤**：在原设备导出完整 `.leaf` 备份，将文件复制到目标设备，在 Book 内选择恢复，核对替换提示后确认。
+- **完成判据**：目标书库可打开原书，抽查进度、批注和统计后再清理原设备数据。
 
-## 开发与文档
+## 开发
 
-技术栈是 **Flutter / Dart** 加上一层 **Android 原生桥接（Java / Kotlin）**，用来处理本地文件读取、TXT 编码识别、PDF 渲染、SQLite 阅读历史存储和低延迟音频混音。
-
-```bash
-flutter pub get
-flutter test --no-pub
-```
-
-如果想了解内部实现或参与修改，可以直接看对应文档：
-
-- [架构与目录说明](docs/ARCHITECTURE.md)
-- [设计系统与视觉规范](docs/DESIGN_SYSTEM.md)
-- [模块接口与原生通道](docs/API.md)
-- [测试登记与验证方式](docs/TEST_FILES.md)
-- [打包与发布说明](docs/RELEASE.md)
-- [第三方许可证与资产来源](docs/LICENSES.md)
-- [开发指引](AGENTS.md)
-
-## 许可证
-
-本项目中作者原创的**自有代码与自有资产**（含启动图标及 AI 生成的默认封面图）采用 [PolyForm Noncommercial License 1.0.0](LICENSE)：允许个人学习、研究、爱好项目等非商业用途，**禁止任何商业使用**（包括出售、付费分发、作为商业产品或服务的一部分使用等）。完整条款见 [LICENSE](LICENSE)。
-
-上述许可证**不覆盖**任何第三方内容。本项目引入的第三方库、Flutter/Dart 运行时、开源字体（思源黑体 / Noto Sans SC，SIL OFL 1.1）及测试语料均继续适用各自的原许可证，详见 [docs/LICENSES.md](docs/LICENSES.md)。
+[协作规则](AGENTS.md) · [架构](docs/ARCHITECTURE.md) · [接口契约](docs/API.md) · [设计系统](docs/DESIGN_SYSTEM.md) · [验证矩阵](docs/TEST_FILES.md) · [发布](docs/RELEASE.md)
