@@ -27,7 +27,6 @@ fun signingProperty(name: String): String =
 android {
     namespace = "cn.kairox.leaf"
     compileSdk = 36
-    ndkVersion = "28.2.13676358"
 
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
