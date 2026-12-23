@@ -6,6 +6,7 @@ import 'package:flutter/cupertino.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:leaf/custom_font_validator.dart';
+import 'package:leaf/design_tokens.dart';
 import 'package:leaf/engine.dart';
 import 'package:leaf/main.dart' as app;
 
@@ -47,7 +48,8 @@ Uint8List _buildMinimalSfnt({
     tables['cmap'] = cmap.buffer.asUint8List();
   }
 
-  final nameRecords = <({int pid, int eid, int lid, int nid, Uint8List data})>[];
+  final nameRecords =
+      <({int pid, int eid, int lid, int nid, Uint8List data})>[];
   if (asciiFamilyName != null) {
     nameRecords.add((
       pid: 1,
@@ -213,7 +215,10 @@ void main() {
         find.byKey(const ValueKey('shelf-title')),
       );
       expect(shelfTitle.data, '书库');
-      expect(DefaultTextStyle.of(titleContext).style.fontFamily, 'LeafNotoSansSC');
+      expect(
+        DefaultTextStyle.of(titleContext).style.fontFamily,
+        'LeafNotoSansSC',
+      );
 
       final book = Book('默认字体测试书')
         ..addBlock('第一章 思源黑体', level: 1)
@@ -255,16 +260,19 @@ void main() {
       expect(app.activeFontId(app.settings), entry.fontId);
       expect(app.appFontFamily(app.settings), entry.family);
       expect(app.readerFamily(app.settings), entry.family);
-      expect(app.appFontFallback(app.settings), ['LeafNotoSansSC', 'sans-serif']);
-      expect(app.readerFontFallback(app.settings), ['LeafNotoSansSC', 'sans-serif']);
+      expect(app.appFontFallback(app.settings), [
+        'LeafNotoSansSC',
+        'sans-serif',
+      ]);
+      expect(app.readerFontFallback(app.settings), [
+        'LeafNotoSansSC',
+        'sans-serif',
+      ]);
       expect(app.local('state').existsSync(), isTrue);
 
       final otfSource = File('${sandbox.path}/source-serif.otf')
         ..writeAsBytesSync(
-          _buildMinimalSfnt(
-            openType: true,
-            asciiFamilyName: 'TestOpenType',
-          ),
+          _buildMinimalSfnt(openType: true, asciiFamilyName: 'TestOpenType'),
         );
       final otfEntry = await app.customFontStore.importFromFile(
         sourcePath: otfSource.path,
@@ -281,21 +289,76 @@ void main() {
       final invalidCases = <String, Uint8List>{
         'empty.ttf': Uint8List(0),
         'plain.ttf': Uint8List.fromList(utf8.encode('not a font file at all')),
-        'fake-png.ttf': Uint8List.fromList(
-          const [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 0],
+        'fake-png.ttf': Uint8List.fromList(const [
+          0x89,
+          0x50,
+          0x4E,
+          0x47,
+          0x0D,
+          0x0A,
+          0x1A,
+          0x0A,
+          0,
+          0,
+          0,
+          0,
+        ]),
+        'collection.ttc': Uint8List.fromList(const [
+          0x74,
+          0x74,
+          0x63,
+          0x66,
+          0,
+          1,
+          0,
+          0,
+          0,
+          0,
+          0,
+          1,
+        ]),
+        'web.woff': Uint8List.fromList(const [
+          0x77,
+          0x4F,
+          0x46,
+          0x46,
+          0,
+          1,
+          0,
+          0,
+          0,
+          0,
+          0,
+          1,
+        ]),
+        'truncated.ttf': Uint8List.fromList(const [
+          0,
+          1,
+          0,
+          0,
+          0,
+          8,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+        ]),
+        'bad-magic.ttf': _buildMinimalSfnt(
+          openType: false,
+          headMagic: 0x12345678,
         ),
-        'collection.ttc': Uint8List.fromList(
-          const [0x74, 0x74, 0x63, 0x66, 0, 1, 0, 0, 0, 0, 0, 1],
-        ),
-        'web.woff': Uint8List.fromList(
-          const [0x77, 0x4F, 0x46, 0x46, 0, 1, 0, 0, 0, 0, 0, 1],
-        ),
-        'truncated.ttf': Uint8List.fromList(const [0, 1, 0, 0, 0, 8, 0, 0, 0, 0, 0, 0]),
-        'bad-magic.ttf': _buildMinimalSfnt(openType: false, headMagic: 0x12345678),
         'zero-glyphs.ttf': _buildMinimalSfnt(openType: false, numGlyphs: 0),
         'no-cmap.ttf': _buildMinimalSfnt(openType: false, includeCmap: false),
-        'no-outline.ttf': _buildMinimalSfnt(openType: false, includeOutline: false),
-        'oob-table.ttf': _buildMinimalSfnt(openType: false, corruptTableOffset: true),
+        'no-outline.ttf': _buildMinimalSfnt(
+          openType: false,
+          includeOutline: false,
+        ),
+        'oob-table.ttf': _buildMinimalSfnt(
+          openType: false,
+          corruptTableOffset: true,
+        ),
       };
 
       for (final item in invalidCases.entries) {
@@ -310,14 +373,20 @@ void main() {
           throwsA(isA<FontValidationException>()),
           reason: 'Expected ${item.key} to be rejected',
         );
-        expect(src.existsSync(), isFalse, reason: '${item.key} staged source must be deleted');
+        expect(
+          src.existsSync(),
+          isFalse,
+          reason: '${item.key} staged source must be deleted',
+        );
       }
 
       app.customFontStore.setRegisterForTesting((family, bytes) async {
         throw StateError('engine rejected font');
       });
       final validSrc = File('${sandbox.path}/engine-fail.ttf')
-        ..writeAsBytesSync(_buildMinimalSfnt(openType: false, asciiFamilyName: 'BadEngine'));
+        ..writeAsBytesSync(
+          _buildMinimalSfnt(openType: false, asciiFamilyName: 'BadEngine'),
+        );
       await expectLater(
         app.customFontStore.importFromFile(
           sourcePath: validSrc.path,
@@ -338,9 +407,13 @@ void main() {
   group('删除回退与重启持久化恢复', () {
     test('删除正在使用的自定义字体后自动回退思源黑体并删除私有文件', () async {
       final srcA = File('${sandbox.path}/a.ttf')
-        ..writeAsBytesSync(_buildMinimalSfnt(openType: false, chineseFullName: '字体甲'));
+        ..writeAsBytesSync(
+          _buildMinimalSfnt(openType: false, chineseFullName: '字体甲'),
+        );
       final srcB = File('${sandbox.path}/b.ttf')
-        ..writeAsBytesSync(_buildMinimalSfnt(openType: false, chineseFullName: '字体乙'));
+        ..writeAsBytesSync(
+          _buildMinimalSfnt(openType: false, chineseFullName: '字体乙'),
+        );
 
       final fontA = await app.customFontStore.importFromFile(
         sourcePath: srcA.path,
@@ -402,7 +475,447 @@ void main() {
   });
 
   group('字体管理页 UI 流程', () {
-    testWidgets('展示中文预览、导入自定义字体立即切换全局与预览、删除后回退思源黑体', (tester) async {
+    Future<void> pumpFontPage(
+      WidgetTester tester, {
+      Brightness brightness = Brightness.light,
+      Size size = const Size(393, 852),
+      double textScale = 1,
+    }) async {
+      tester.view.physicalSize = size;
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      await tester.pumpWidget(
+        CupertinoApp(
+          theme: CupertinoThemeData(brightness: brightness),
+          locale: const Locale('zh', 'CN'),
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(
+              context,
+            ).copyWith(textScaler: TextScaler.linear(textScale)),
+            child: child!,
+          ),
+          home: const app.FontManagementPage(),
+        ),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    Future<app.CustomFontEntry> addCustomFont(
+      WidgetTester tester,
+      String name, {
+      bool select = false,
+    }) async {
+      final source = File('${sandbox.path}/$name.ttf')
+        ..writeAsBytesSync(
+          _buildMinimalSfnt(openType: false, chineseFullName: name),
+        );
+      final entry = await tester.runAsync(
+        () => app.customFontStore.importFromFile(
+          sourcePath: source.path,
+          originalDisplayName: '$name.ttf',
+          deleteSourceAfterImport: true,
+          selectAfterImport: select,
+        ),
+      );
+      return entry!;
+    }
+
+    Text textByKey(WidgetTester tester, String key) =>
+        tester.widget<Text>(find.byKey(ValueKey(key)));
+
+    testWidgets('编辑式极简布局、字号、间距与颜色符合视觉规范', (tester) async {
+      await pumpFontPage(tester);
+      final titleContext = tester.element(
+        find.byKey(const ValueKey('font-page-title')),
+      );
+      Color resolved(Color color) {
+        final value = CupertinoDynamicColor.resolve(color, titleContext);
+        return value is CupertinoDynamicColor ? Color(value.toARGB32()) : value;
+      }
+
+      final scaffold = tester.widget<CupertinoPageScaffold>(
+        find.byType(CupertinoPageScaffold),
+      );
+      expect(resolved(scaffold.backgroundColor!), const Color(0xFFFFFFFF));
+
+      final title = textByKey(tester, 'font-page-title');
+      expect(title.data, '字体管理');
+      expect(title.style?.fontSize, 16);
+      expect(title.style?.fontFamily, app.defaultAppFontFamily);
+      expect(
+        tester.getRect(find.byKey(const ValueKey('font-page-title'))).center.dx,
+        closeTo(393 / 2, 0.5),
+      );
+
+      final backIconFinder = find.descendant(
+        of: find.byKey(const ValueKey('font-back-action')),
+        matching: find.byType(Icon),
+      );
+      final backIcon = tester.widget<Icon>(backIconFinder);
+      expect(backIcon.icon, CupertinoIcons.back);
+      expect(backIcon.size, 22);
+      expect(tester.getRect(backIconFinder).left, closeTo(24, 0.01));
+
+      final importText = textByKey(tester, 'font-import-label');
+      expect(importText.data, '导入');
+      expect(importText.style?.fontSize, 13);
+      expect(importText.style?.fontFamily, app.defaultAppFontFamily);
+      expect(resolved(importText.style!.color!), const Color(0xFF3267AD));
+      expect(
+        tester.getRect(find.byKey(const ValueKey('font-import-label'))).right,
+        closeTo(393 - 24, 0.01),
+      );
+
+      expect(find.text('阅读预览'), findsOneWidget);
+      final currentLabel = textByKey(tester, 'font-current-label');
+      expect(currentLabel.data, '思源黑体');
+      expect(currentLabel.style?.fontFamily, app.defaultAppFontFamily);
+      expect(resolved(currentLabel.style!.color!), const Color(0xFF3267AD));
+
+      final previewFinder = find.byKey(const ValueKey('font-preview-text'));
+      final preview = tester.widget<Text>(previewFinder);
+      expect(preview.data, '山川异域，风月同天。\n一字一句，皆见心境。');
+      expect(preview.style?.fontFamily, app.defaultAppFontFamily);
+      expect(preview.style?.fontSize, 22);
+      expect(preview.style?.fontWeight, FontWeight.w400);
+      expect(preview.style?.height, 1.85);
+      expect(preview.style?.letterSpacing, 1.4);
+      final previewRect = tester.getRect(previewFinder);
+      expect(previewRect.left, closeTo(24, 0.01));
+      expect(previewRect.height, closeTo(22 * 1.85 * 2, 1));
+      expect(preview.maxLines, 2);
+
+      final latinPreview = textByKey(tester, 'font-latin-preview');
+      expect(latinPreview.data, contains('0123456789'));
+      expect(latinPreview.style?.fontFamily, app.defaultAppFontFamily);
+      expect(latinPreview.style?.fontSize, 13);
+      final usage = textByKey(tester, 'font-usage-status');
+      expect(usage.data, '使用中');
+      expect(usage.style?.fontFamily, app.defaultAppFontFamily);
+      expect(resolved(usage.style!.color!), const Color(0xFF3267AD));
+
+      final dividerFinder = find.byKey(const ValueKey('font-section-divider'));
+      final divider = tester.widget<Container>(dividerFinder);
+      expect(divider.constraints?.maxHeight, 0.5);
+      expect(resolved(divider.color!), const Color(0xFFEFF0F2));
+      expect(tester.getSize(dividerFinder).height, 0.5);
+      expect(tester.getRect(dividerFinder).left, 24);
+      expect(tester.getRect(dividerFinder).width, 393 - 48);
+
+      const categoryKeys = [
+        ('all', '全部字体'),
+        ('builtin', '内置'),
+        ('imported', '已导入'),
+        ('manage', '管理'),
+      ];
+      Rect? previousCategoryRect;
+      for (var i = 0; i < categoryKeys.length; i++) {
+        final (keyName, label) = categoryKeys[i];
+        final category = textByKey(tester, 'font-category-label-$keyName');
+        expect(category.data, label);
+        expect(category.style?.fontSize, 13);
+        expect(category.style?.fontFamily, app.defaultAppFontFamily);
+        final selected = i == 0;
+        expect(
+          category.style?.fontWeight,
+          selected ? FontWeight.w600 : FontWeight.w400,
+        );
+        expect(
+          resolved(category.style!.color!),
+          selected ? const Color(0xFF3267AD) : _fontSecondary,
+        );
+        final rect = tester.getRect(
+          find.byKey(ValueKey('font-category-label-$keyName')),
+        );
+        if (previousCategoryRect != null) {
+          expect(rect.left - previousCategoryRect.right, closeTo(23, 0.01));
+        }
+        previousCategoryRect = rect;
+      }
+
+      for (final keyId in ['noto-sans-sc', 'sans', 'serif']) {
+        expect(
+          tester.getSize(find.byKey(ValueKey('builtin-font-$keyId'))).height,
+          66,
+        );
+        final glyph = textByKey(tester, 'font-glyph-$keyId');
+        expect(glyph.data, '永和');
+        expect(glyph.style?.fontSize, 23);
+        final glyphRect = tester.getRect(
+          find.byKey(ValueKey('font-glyph-$keyId')),
+        );
+        expect(glyphRect.width, 51);
+        expect(glyphRect.left, closeTo(24, 0.01));
+        final nameFinder = find.byKey(ValueKey('font-name-$keyId'));
+        final name = tester.widget<Text>(nameFinder);
+        expect(name.style?.fontSize, 14);
+        expect(name.style?.fontWeight, FontWeight.w500);
+        expect(name.style?.fontFamily, app.defaultAppFontFamily);
+        expect(tester.getRect(nameFinder).left, closeTo(24 + 51 + 16, 0.01));
+        final subtitleFinder = find.byKey(ValueKey('font-subtitle-$keyId'));
+        final subtitle = tester.widget<Text>(subtitleFinder);
+        expect(subtitle.style?.fontSize, 11);
+        expect(subtitle.style?.fontFamily, app.defaultAppFontFamily);
+        expect(resolved(subtitle.style!.color!), const Color(0xFF999DA5));
+        expect(
+          tester.getRect(subtitleFinder).top -
+              tester.getRect(nameFinder).bottom,
+          closeTo(5, 0.01),
+        );
+      }
+
+      final defaultGlyph = textByKey(tester, 'font-glyph-noto-sans-sc');
+      expect(defaultGlyph.style?.fontFamily, 'LeafNotoSansSC');
+      final selectedFinder = find.byKey(
+        const ValueKey('font-selected-noto-sans-sc'),
+      );
+      final selectedIcon = tester.widget<Icon>(selectedFinder);
+      expect(selectedIcon.size, 19);
+      expect(resolved(selectedIcon.color!), const Color(0xFF3267AD));
+      expect(selectedFinder, findsOneWidget);
+
+      expect(find.byType(CupertinoListSection), findsNothing);
+      expect(find.byKey(const ValueKey('font-preview-card')), findsNothing);
+      expect(find.byIcon(CupertinoIcons.trash), findsNothing);
+    });
+
+    testWidgets('默认展示全部字体，分类筛选仅改变文字选中态，管理仅对已导入字体显示移除入口', (tester) async {
+      final older = await addCustomFont(tester, '测试楷体');
+      final current = await addCustomFont(tester, '测试宋体', select: true);
+      await pumpFontPage(tester);
+
+      final context = tester.element(
+        find.byKey(const ValueKey('font-page-title')),
+      );
+      Color resolved(Color color) {
+        final value = CupertinoDynamicColor.resolve(color, context);
+        return value is CupertinoDynamicColor ? Color(value.toARGB32()) : value;
+      }
+
+      Text textByKey(String key) =>
+          tester.widget<Text>(find.byKey(ValueKey(key)));
+
+      void expectNoDeleteEntries() {
+        expect(find.byIcon(CupertinoIcons.trash), findsNothing);
+        expect(
+          find.byKey(ValueKey('custom-font-delete-${older.id}')),
+          findsNothing,
+        );
+        expect(
+          find.byKey(ValueKey('custom-font-delete-${current.id}')),
+          findsNothing,
+        );
+      }
+
+      // 默认：全部字体，仅当前字体带蓝色选中标记。
+      for (final keyId in ['noto-sans-sc', 'sans', 'serif']) {
+        expect(find.byKey(ValueKey('builtin-font-$keyId')), findsOneWidget);
+      }
+      expect(
+        find.byKey(ValueKey('custom-font-row-${older.id}')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(ValueKey('custom-font-row-${current.id}')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const ValueKey('font-selected-noto-sans-sc')),
+        findsNothing,
+      );
+      expect(
+        find.byKey(ValueKey('font-selected-${current.id}')),
+        findsOneWidget,
+      );
+      expect(textByKey('font-current-label').data, '测试宋体');
+      expectNoDeleteEntries();
+
+      // 字体隔离：界面文字统一使用 UI 字体，只有预览和对应字形使用阅读字体。
+      for (final key in [
+        'font-page-title',
+        'font-import-label',
+        'font-current-label',
+        'font-category-label-all',
+        'font-category-label-builtin',
+        'font-category-label-imported',
+        'font-category-label-manage',
+        'font-name-noto-sans-sc',
+        'font-name-sans',
+        'font-name-serif',
+        'font-name-${older.id}',
+        'font-name-${current.id}',
+        'font-subtitle-${older.id}',
+        'font-subtitle-${current.id}',
+      ]) {
+        expect(
+          textByKey(key).style?.fontFamily,
+          app.defaultAppFontFamily,
+          reason: '$key 必须使用统一 UI 字体',
+        );
+      }
+      final preview = textByKey('font-preview-text');
+      expect(preview.style?.fontFamily, current.family);
+      expect(preview.style?.fontFamilyFallback, [
+        app.defaultAppFontFamily,
+        'sans-serif',
+      ]);
+      expect(textByKey('font-latin-preview').style?.fontFamily, current.family);
+      expect(
+        textByKey('font-glyph-${current.id}').style?.fontFamily,
+        current.family,
+      );
+      expect(
+        textByKey('font-glyph-${older.id}').style?.fontFamily,
+        older.family,
+      );
+      expect(
+        textByKey('font-glyph-noto-sans-sc').style?.fontFamily,
+        'LeafNotoSansSC',
+      );
+      expect(textByKey('font-glyph-sans').style?.fontFamily, 'sans-serif');
+      expect(textByKey('font-glyph-serif').style?.fontFamily, 'serif');
+
+      Future<void> tapCategory(String keyName) async {
+        await tester.tap(find.byKey(ValueKey('font-category-$keyName')));
+        await tester.pumpAndSettle();
+      }
+
+      // 内置：只保留内置字体，分类本身只改变颜色与字重。
+      await tapCategory('builtin');
+      expect(
+        find.byKey(const ValueKey('builtin-font-noto-sans-sc')),
+        findsOneWidget,
+      );
+      expect(find.byKey(const ValueKey('builtin-font-sans')), findsOneWidget);
+      expect(find.byKey(const ValueKey('builtin-font-serif')), findsOneWidget);
+      expect(find.byKey(ValueKey('custom-font-row-${older.id}')), findsNothing);
+      expect(
+        find.byKey(ValueKey('custom-font-row-${current.id}')),
+        findsNothing,
+      );
+      final builtinTab = textByKey('font-category-label-builtin');
+      final allTab = textByKey('font-category-label-all');
+      expect(builtinTab.style?.fontWeight, FontWeight.w600);
+      expect(resolved(builtinTab.style!.color!), const Color(0xFF3267AD));
+      expect(allTab.style?.fontWeight, FontWeight.w400);
+      expect(resolved(allTab.style!.color!), _fontSecondary);
+      expectNoDeleteEntries();
+
+      // 已导入：只保留已导入字体。
+      await tapCategory('imported');
+      expect(
+        find.byKey(const ValueKey('builtin-font-noto-sans-sc')),
+        findsNothing,
+      );
+      expect(
+        find.byKey(ValueKey('custom-font-row-${older.id}')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(ValueKey('custom-font-row-${current.id}')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(ValueKey('font-selected-${current.id}')),
+        findsOneWidget,
+      );
+      expectNoDeleteEntries();
+
+      // 管理：展示全部字体，只有已导入字体出现移除入口，当前选中标记保留。
+      await tapCategory('manage');
+      expect(
+        find.byKey(const ValueKey('builtin-font-noto-sans-sc')),
+        findsOneWidget,
+      );
+      expect(find.byKey(const ValueKey('builtin-font-sans')), findsOneWidget);
+      expect(find.byKey(const ValueKey('builtin-font-serif')), findsOneWidget);
+      expect(
+        find.byKey(ValueKey('custom-font-row-${older.id}')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(ValueKey('custom-font-row-${current.id}')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(ValueKey('custom-font-delete-${older.id}')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(ValueKey('custom-font-delete-${current.id}')),
+        findsOneWidget,
+      );
+      for (final keyId in ['noto-sans-sc', 'sans', 'serif']) {
+        expect(
+          find.descendant(
+            of: find.byKey(ValueKey('builtin-font-$keyId')),
+            matching: find.byIcon(CupertinoIcons.trash),
+          ),
+          findsNothing,
+        );
+      }
+      expect(
+        find.byKey(const ValueKey('font-selected-noto-sans-sc')),
+        findsNothing,
+      );
+      expect(
+        find.byKey(ValueKey('font-selected-${current.id}')),
+        findsOneWidget,
+      );
+      final manageTab = textByKey('font-category-label-manage');
+      expect(manageTab.style?.fontWeight, FontWeight.w600);
+      expect(resolved(manageTab.style!.color!), const Color(0xFF3267AD));
+
+      // 返回全部字体后恢复普通模式。
+      await tapCategory('all');
+      expect(
+        find.byKey(ValueKey('custom-font-row-${older.id}')),
+        findsOneWidget,
+      );
+      expectNoDeleteEntries();
+    });
+
+    testWidgets('点击字体立即更新预览、选中标记并持久化选择', (tester) async {
+      await pumpFontPage(tester);
+      Text previewText() => textByKey(tester, 'font-preview-text');
+
+      await tester.tap(find.byKey(const ValueKey('builtin-font-serif')));
+      await tester.pumpAndSettle();
+      expect(app.settings['font'], 'serif');
+      expect(previewText().style?.fontFamily, 'serif');
+      expect(previewText().style?.fontFamilyFallback, [
+        app.defaultAppFontFamily,
+        'sans-serif',
+      ]);
+      expect(find.byKey(const ValueKey('font-selected-serif')), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('font-selected-noto-sans-sc')),
+        findsNothing,
+      );
+      expect(textByKey(tester, 'font-current-label').data, '系统宋体');
+      expect(
+        textByKey(tester, 'font-name-serif').style?.fontFamily,
+        app.defaultAppFontFamily,
+      );
+      expect(
+        textByKey(tester, 'font-page-title').style?.fontFamily,
+        app.defaultAppFontFamily,
+      );
+      expect(app.local('state').readAsStringSync(), contains('"font":"serif"'));
+
+      await tester.tap(find.byKey(const ValueKey('builtin-font-noto-sans-sc')));
+      await tester.pumpAndSettle();
+      expect(app.activeFontId(app.settings), app.defaultAppFontId);
+      expect(previewText().style?.fontFamily, 'LeafNotoSansSC');
+      expect(
+        find.byKey(const ValueKey('font-selected-noto-sans-sc')),
+        findsOneWidget,
+      );
+      expect(find.byKey(const ValueKey('font-selected-serif')), findsNothing);
+    });
+
+    testWidgets('真实导入后立即切换预览与字形，管理模式下删除当前字体回退思源黑体', (tester) async {
       final stagedPath = '${sandbox.path}/staged-ui-font.ttf';
       File(stagedPath).writeAsBytesSync(
         _buildMinimalSfnt(openType: false, chineseFullName: '界面测试字体'),
@@ -418,19 +931,11 @@ void main() {
             return null;
           });
 
-      await tester.pumpWidget(
-        const CupertinoApp(
-          locale: Locale('zh', 'CN'),
-          home: app.FontManagementPage(),
-        ),
-      );
-      await tester.pumpAndSettle();
-
-      Text previewText() => tester.widget<Text>(
-        find.byKey(const ValueKey('font-preview-text')),
-      );
+      await pumpFontPage(tester);
+      Text previewText() => textByKey(tester, 'font-preview-text');
       expect(previewText().style?.fontFamily, 'LeafNotoSansSC');
-      expect(find.text('思源黑体（默认）'), findsOneWidget);
+      expect(textByKey(tester, 'font-name-noto-sans-sc').data, '思源黑体');
+      expect(find.byIcon(CupertinoIcons.trash), findsNothing);
 
       await tester.tap(find.byKey(const ValueKey('font-import-action')));
       await tester.pump();
@@ -451,18 +956,54 @@ void main() {
       expect(entries.length, 1);
       final imported = entries.single;
       expect(imported.name, '界面测试字体');
+      expect(app.customFontStore.isRegistered(imported.id), isTrue);
+      expect(app.activeFontId(app.settings), imported.fontId);
       expect(previewText().style?.fontFamily, imported.family);
+      expect(previewText().style?.fontFamilyFallback, [
+        'LeafNotoSansSC',
+        'sans-serif',
+      ]);
       expect(
-        previewText().style?.fontFamilyFallback,
-        ['LeafNotoSansSC', 'sans-serif'],
+        textByKey(tester, 'font-latin-preview').style?.fontFamily,
+        imported.family,
       );
-      expect(find.byKey(ValueKey('custom-font-row-${imported.id}')), findsOneWidget);
+      expect(
+        textByKey(tester, 'font-glyph-${imported.id}').style?.fontFamily,
+        imported.family,
+      );
+      expect(textByKey(tester, 'font-name-${imported.id}').data, '界面测试字体');
+      expect(
+        textByKey(tester, 'font-name-${imported.id}').style?.fontFamily,
+        app.defaultAppFontFamily,
+      );
+      expect(textByKey(tester, 'font-current-label').data, '界面测试字体');
+      expect(
+        find.byKey(ValueKey('font-selected-${imported.id}')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(ValueKey('custom-font-row-${imported.id}')),
+        findsOneWidget,
+      );
+      // 普通模式不显示移除入口，即使已导入字体正在使用。
+      expect(find.byIcon(CupertinoIcons.trash), findsNothing);
 
-      await tester.tap(find.byKey(ValueKey('custom-font-delete-${imported.id}')));
+      await tester.tap(find.byKey(const ValueKey('font-category-manage')));
+      await tester.pumpAndSettle();
+      final deleteFinder = find.byKey(
+        ValueKey('custom-font-delete-${imported.id}'),
+      );
+      expect(deleteFinder, findsOneWidget);
+      expect(find.byIcon(CupertinoIcons.trash), findsOneWidget);
+      await tester.tap(deleteFinder);
       await tester.pumpAndSettle();
       await tester.tap(find.text('删除字体'));
       await tester.pump();
-      for (var i = 0; i < 40 && app.customFontEntries(app.settings).isNotEmpty; i++) {
+      for (
+        var i = 0;
+        i < 40 && app.customFontEntries(app.settings).isNotEmpty;
+        i++
+      ) {
         await tester.runAsync(
           () => Future<void>.delayed(const Duration(milliseconds: 20)),
         );
@@ -473,6 +1014,112 @@ void main() {
       expect(app.customFontEntries(app.settings), isEmpty);
       expect(app.activeFontId(app.settings), app.defaultAppFontId);
       expect(previewText().style?.fontFamily, 'LeafNotoSansSC');
+      expect(textByKey(tester, 'font-current-label').data, '思源黑体');
+      expect(
+        find.byKey(ValueKey('custom-font-row-${imported.id}')),
+        findsNothing,
+      );
+      expect(find.byIcon(CupertinoIcons.trash), findsNothing);
+      expect(
+        find.byKey(const ValueKey('font-selected-noto-sans-sc')),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('长字体名称、320/360/412dp 宽度与 2 倍字号下不溢出且保持行高', (tester) async {
+      const longName = '这是一个非常非常长的自定义字体名称用于验证窄屏和大字号下的布局稳定性与省略行为';
+      final longFont = await addCustomFont(tester, longName, select: true);
+
+      for (final width in [320.0, 360.0, 412.0]) {
+        await pumpFontPage(tester, size: Size(width, 720), textScale: 2);
+        expect(tester.takeException(), isNull, reason: '$width dp 首屏溢出');
+
+        final title = textByKey(tester, 'font-page-title');
+        expect(title.style?.fontSize, 16);
+        final previewRect = tester.getRect(
+          find.byKey(const ValueKey('font-preview-text')),
+        );
+        expect(previewRect.width, lessThanOrEqualTo(width - 48 + 0.01));
+        expect(previewRect.left, greaterThanOrEqualTo(24 - 0.01));
+        expect(previewRect.right, lessThanOrEqualTo(width - 24 + 0.01));
+
+        await tester.tap(find.byKey(const ValueKey('font-category-manage')));
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull, reason: '$width dp 管理模式溢出');
+
+        await tester.drag(
+          find.byKey(const ValueKey('font-scroll-view')),
+          const Offset(0, -360),
+        );
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull, reason: '$width dp 滚动后溢出');
+
+        final rowKey = ValueKey('custom-font-row-${longFont.id}');
+        expect(find.byKey(rowKey), findsOneWidget);
+        expect(tester.getSize(find.byKey(rowKey)).height, 66);
+        final glyphFinder = find.byKey(ValueKey('font-glyph-${longFont.id}'));
+        expect(tester.getSize(glyphFinder).width, 51);
+        final glyph = tester.widget<Text>(glyphFinder);
+        expect(glyph.style?.fontSize, 23);
+        expect(glyph.textScaler, TextScaler.noScaling);
+        expect(glyph.style?.fontFamily, longFont.family);
+        final name = tester.widget<Text>(
+          find.byKey(ValueKey('font-name-${longFont.id}')),
+        );
+        expect(name.maxLines, 1);
+        expect(name.overflow, TextOverflow.ellipsis);
+        final nameRect = tester.getRect(
+          find.byKey(ValueKey('font-name-${longFont.id}')),
+        );
+        expect(nameRect.right, lessThanOrEqualTo(width - 24 + 0.01));
+      }
+    });
+
+    testWidgets('深色主题沿用现有语义色，不改变纯白浅色基准与字体隔离', (tester) async {
+      await pumpFontPage(tester, brightness: Brightness.dark);
+      final context = tester.element(
+        find.byKey(const ValueKey('font-page-title')),
+      );
+      Color resolved(Color color) {
+        final value = CupertinoDynamicColor.resolve(color, context);
+        return value is CupertinoDynamicColor ? Color(value.toARGB32()) : value;
+      }
+
+      final scaffold = tester.widget<CupertinoPageScaffold>(
+        find.byType(CupertinoPageScaffold),
+      );
+      expect(
+        resolved(scaffold.backgroundColor!),
+        LeafPrimitiveColors.darkSurface,
+      );
+      final title = textByKey(tester, 'font-page-title');
+      expect(title.style?.fontFamily, app.defaultAppFontFamily);
+      expect(resolved(title.style!.color!), LeafPrimitiveColors.darkText);
+      final preview = textByKey(tester, 'font-preview-text');
+      expect(preview.style?.fontFamily, app.defaultAppFontFamily);
+      expect(resolved(preview.style!.color!), LeafPrimitiveColors.darkText);
+      expect(
+        resolved(textByKey(tester, 'font-current-label').style!.color!),
+        LeafPrimitiveColors.darkAccent,
+      );
+      expect(
+        resolved(textByKey(tester, 'font-category-label-all').style!.color!),
+        LeafPrimitiveColors.darkAccent,
+      );
+      expect(
+        resolved(textByKey(tester, 'font-subtitle-noto-sans-sc').style!.color!),
+        const Color(0xFF8B8E94),
+      );
+      final divider = tester.widget<Container>(
+        find.byKey(const ValueKey('font-section-divider')),
+      );
+      expect(resolved(divider.color!), LeafPrimitiveColors.dividerDark);
+      final selected = tester.widget<Icon>(
+        find.byKey(const ValueKey('font-selected-noto-sans-sc')),
+      );
+      expect(resolved(selected.color!), LeafPrimitiveColors.darkAccent);
     });
   });
 }
+
+const _fontSecondary = Color(0xFF6F747C);

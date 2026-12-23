@@ -22,7 +22,7 @@
 | `test/leaf_design_tokens_test.dart` | 设计令牌单一来源与主题映射回归 | 既有 `LeafColors`/`LeafSpacing`/`LeafRadius`/`LeafMotion`/`BookGlassTokens` 等别名与原始令牌数值一致、浅色/深色语义调色板、阅读纸张与墨色/高亮算法、`ThemeExtension` 与 `CupertinoThemeData` 桥接 |
 | `test/leaf_sound_test.dart` | 交互音效移植与设置回归 | 4 种风格 × 14 类提示音配方完整性、与 Cuelume 0.2.10 离线参考渲染的逐样本比对、全部音效有限且可听、16-bit PCM 小端量化、上下文（方向/强调/count 时长）与 press/release 分层、控制器音量组合/静音/缓存/主题覆盖/输入节流/按键配对、书库「更多 → 交互音效」开关与风格持久化 |
 | `test/leaf_haptics_test.dart` | 交互触觉令牌、适配层与设置回归 | Haptic Tokens 全部语义映射到已安装上游枚举与回退预设、语义事件仅调用 Haptic Feedback、冷却去重、全局关闭取消 Vibration 并阻止后续、能力检测与未修改 Vibration 预设回退、振幅能力门控强度试听、书库「更多 → 交互震动」开关/强度/试听持久化 |
-| `test/leaf_custom_font_test.dart` | 思源黑体默认字体与自定义字体导入/管理回归 | 默认 `LeafNotoSansSC` 字体映射与中文渲染、旧键 `pingfang-sc` 迁移、`.ttf`/`.otf` 异步导入与私有目录持久化、`FontLoader` 动态注册、缺字回退链、非法/损坏/不支持文件拒绝且零残留、删除非当前与当前字体自动回退默认、冷启动恢复持久化选择与缺失文件兜底、字体管理页预览/切换/删除交互 |
+| `test/leaf_custom_font_test.dart` | 思源黑体默认字体与自定义字体导入/管理回归 | 默认 `LeafNotoSansSC` 字体映射与中文渲染、旧键 `pingfang-sc` 迁移、`.ttf`/`.otf` 异步导入与私有目录持久化、`FontLoader` 动态注册、缺字回退链、非法/损坏/不支持文件拒绝且零残留、删除非当前与当前字体自动回退默认、冷启动恢复持久化选择与缺失文件兜底、字体管理页编辑式视觉参数、字体隔离、分类筛选与管理模式移除入口、预览/切换/导入/删除交互、窄屏与 2 倍字号布局稳定、深色主题适配 |
 | `test/support/leaf_stats_fixture.dart` | 上述测试共享的统计渠道与临时目录夹具 | 模拟 `leaf/history.v1` 渠道、合成书库与事件数据、保存回执与失败注入、证据模式字体与图标加载、可选可返回路由与开发网格辅助线 |
 | `test/support/epub_fixture.dart` | EPUB 2/3 程序化测试语料构造器 | 内存中的中文/特殊字符正文、嵌套目录、插图、封面、CSS、EPUB 3 导航与 EPUB 2 NCX；支持覆盖/移除条目注入异常样本 |
 | `tools/tests/test_engineering.py` | 工程自动化工具回归 | 版本解析/递增/冲突校验/同版本复用、发布并发锁、原子归档与 SHA-256/来源清单、归档防覆盖、Flutter/工具/Android 测试登记、leaf 原生契约、增量测试映射 |

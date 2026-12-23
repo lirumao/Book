@@ -55,6 +55,7 @@
 | 停靠栏与导航 | `lib/shelf/app_shell.dart`、`lib/dock.dart`、`lib/dock_glass.dart`、`lib/design_tokens.dart` 的 `LeafNavigationTokens` | 导航激活/空闲色、停靠栏尺寸、玻璃实色回退、阴影与采样节流 |
 | 书架与封面 | `lib/shelf/shelf_cover_art.dart`、`lib/shelf_covers.dart`、`lib/design_tokens.dart` 的 `LeafShelfComponentTokens` | 封面比例/圆角/阴影、艺术封面叠加渐变、书脊高光、面板高度 |
 | 导入与通用反馈 | `lib/import_feedback.dart`、`lib/leaf_visual.dart`（`_bookPanel`、`_PanelDrag`） | 导入回执尺寸/阴影/节奏、面板屏障色与回弹弹簧 |
+| 字体管理 | `lib/font_management_page.dart`（`_FontManagerTokens`） | 页面 24dp 基准边距、阅读预览字号/行高/字距、分类间距、66dp 字体行、51dp 字形预览、选中态与分割线；深色沿用应用语义色 |
 
 局部令牌类保持在其所属 `part` 文件内，避免把绘制几何强行提升为全局 API；跨组件复用的值必须提升到 `lib/design_tokens.dart`。
 
@@ -78,6 +79,7 @@
 ## 字体与排版规范
 
 - **应用字体**：默认使用随包开源字体思源黑体 / Noto Sans SC（`LeafNotoSansSC`，SIL OFL 1.1），中文界面通过 `flutter_localizations` 使用中文区域设置。用户可在「字体管理」切换内置字体或导入本地 `.ttf`/`.otf` 字体，所选字体通过 `LeafCupertinoTheme.data` 与 `DefaultTextStyle` 同步作用于全局 UI 与阅读页，缺字自动回退至 `LeafNotoSansSC` 与系统无衬线字体。全局排版角色使用 `LeafTypography`（标题、面板标题、操作、分节）与 `LeafPrimitiveTypography`（字号、字重、标题字距、等宽数字）。
+- **字体管理页隔离**：字体管理页的导航、标题、分类、字体名称与辅助信息固定使用统一 UI 字体（`LeafNotoSansSC`），不继承当前阅读字体；阅读字体仅用于中文正文预览、英文数字预览与各字体行的「永和」字形，字形必须使用该行对应的真实字体族渲染。
 - **等宽数字**：统计数值、时长、日期、进度和列表计数统一使用 `LeafTypography.numbers` 的表格数字特性，避免数字跳动。
 - **阅读器字体**：`lib/reader_font.dart` 将样式键映射为字体族：默认 `noto-sans-sc`（及旧版 `pingfang-sc` 迁移）→ 随包 `LeafNotoSansSC`，`sans` → `sans-serif`，`serif` → `serif`，`custom:<sha256>` → 经 `FontLoader` 动态注册的私有目录自定义字体（回退链含 `LeafNotoSansSC` 与 `sans-serif`）。阅读器字号、行高、字距、词距、边距、段缩进、加粗由阅读设置控制，排版规则见 `lib/reader/reading_layout.dart`。
 - **阅读器字号角色**：正文基准由用户设置的字号决定；标题、副标题、脚注编号、上/下标、罗马数字副标题、等宽代码块与表格使用相对比例与固定字重，不直接复用界面标题样式。标题/副标题行高与正文行高分离，避免挤压行间。
