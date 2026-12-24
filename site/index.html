@@ -1,0 +1,200 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Book — 安静的 Android 本地阅读器</title>
+  <meta name="description" content="Book 是 Android 本地阅读器，支持 EPUB、TXT 和 PDF。无广告、无账号、无网络权限，书与批注始终只留在你的手机里。">
+  <meta name="theme-color" content="#ffffff">
+  <meta property="og:title" content="Book — 安静的 Android 本地阅读器">
+  <meta property="og:description" content="支持 EPUB、TXT 和 PDF。无广告、无账号、无网络权限，开源免费。">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://lirumao.github.io/Book/">
+  <meta property="og:image" content="https://lirumao.github.io/Book/assets/reader.png">
+  <link rel="icon" href="assets/icon.png" type="image/png">
+  <link rel="apple-touch-icon" href="assets/icon.png">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="site-header">
+    <div class="container header-inner">
+      <a class="brand" href="#top" aria-label="Book 首页">
+        <img src="assets/icon.png" alt="" width="28" height="28" class="brand-icon">
+        <span class="brand-name">Book</span>
+      </a>
+      <nav class="site-nav" aria-label="主导航">
+        <a href="#features">特性</a>
+        <a href="#screenshots">截图</a>
+        <a href="https://github.com/lirumao/Book" target="_blank" rel="noopener noreferrer">GitHub</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="top">
+    <section class="hero">
+      <div class="container hero-inner">
+        <div class="hero-copy">
+          <h1 class="hero-title">Book</h1>
+          <p class="hero-tagline">安静的 Android 本地阅读器</p>
+          <p class="hero-desc">
+            支持 EPUB、TXT 和 PDF。无广告、无账号、无网络权限，书与批注始终只留在你的手机里。
+          </p>
+          <div class="hero-actions">
+            <a
+              id="download-btn"
+              class="btn btn-primary"
+              href="https://github.com/lirumao/Book/releases/latest"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              <span>下载正式版 APK</span>
+              <span id="release-version" class="btn-meta" hidden></span>
+            </a>
+            <a
+              class="btn btn-secondary"
+              href="https://github.com/lirumao/Book"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              查看源码
+            </a>
+          </div>
+          <p class="hero-meta">Android 8.0+ · ARM64 · 离线使用</p>
+        </div>
+      </div>
+    </section>
+
+    <section id="screenshots" class="section screenshots-section" aria-labelledby="screenshots-title">
+      <div class="container">
+        <h2 id="screenshots-title" class="sr-only">界面截图</h2>
+        <div class="screenshots-grid">
+          <figure class="shot">
+            <button
+              type="button"
+              class="shot-trigger"
+              data-full="assets/shelf.png"
+              data-caption="书库与封面"
+              aria-label="放大查看：书库与封面"
+            >
+              <img
+                src="assets/shelf.png"
+                alt="Book 书库与封面界面"
+                width="780"
+                height="1688"
+                loading="eager"
+              >
+            </button>
+            <figcaption>书库与封面</figcaption>
+          </figure>
+
+          <figure class="shot">
+            <button
+              type="button"
+              class="shot-trigger"
+              data-full="assets/reader.png"
+              data-caption="正文、书签与高亮"
+              aria-label="放大查看：正文、书签与高亮"
+            >
+              <img
+                src="assets/reader.png"
+                alt="Book 正文、书签与高亮界面"
+                width="780"
+                height="1688"
+                loading="eager"
+              >
+            </button>
+            <figcaption>正文、书签与高亮</figcaption>
+          </figure>
+
+          <figure class="shot">
+            <button
+              type="button"
+              class="shot-trigger"
+              data-full="assets/stats.png"
+              data-caption="阅读统计与目标"
+              aria-label="放大查看：阅读统计与目标"
+            >
+              <img
+                src="assets/stats.png"
+                alt="Book 阅读统计与目标界面"
+                width="780"
+                height="1688"
+                loading="eager"
+              >
+            </button>
+            <figcaption>阅读统计与目标</figcaption>
+          </figure>
+        </div>
+      </div>
+    </section>
+
+    <section id="features" class="section features-section" aria-labelledby="features-title">
+      <div class="container">
+        <h2 id="features-title" class="section-label">核心特性</h2>
+        <div class="features-grid">
+          <article class="feature">
+            <p class="feature-index" aria-hidden="true">01</p>
+            <h3>本地离线，专注阅读</h3>
+            <p>支持导入 EPUB、TXT 和 PDF，无网络权限、无需登录账号，也没有弹窗与推荐流。</p>
+          </article>
+
+          <article class="feature">
+            <p class="feature-index" aria-hidden="true">02</p>
+            <h3>纸感排版与手势交互</h3>
+            <p>自由调节字体、纸张与翻页模式，配合下拉书签、多色高亮与批注，触感与声效克制自然。</p>
+          </article>
+
+          <article class="feature">
+            <p class="feature-index" aria-hidden="true">03</p>
+            <h3>统计记录与完整备份</h3>
+            <p>记录每日、每周与年度阅读时长及目标，支持导出完整 <code>.leaf</code> 备份并在设备间恢复。</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section class="section download-section" aria-labelledby="download-title">
+      <div class="container download-inner">
+        <div>
+          <h2 id="download-title" class="download-title">开始安静地读完下一本书</h2>
+          <p class="download-desc">从 GitHub Releases 获取最新版 Android ARM64 安装包。</p>
+        </div>
+        <div class="download-actions">
+          <a
+            id="download-btn-bottom"
+            class="btn btn-primary"
+            href="https://github.com/lirumao/Book/releases/latest"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            前往 GitHub Releases 下载
+          </a>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <div class="footer-links">
+        <a href="https://github.com/lirumao/Book" target="_blank" rel="noopener noreferrer">GitHub 仓库</a>
+        <a href="https://github.com/lirumao/Book/releases/latest" target="_blank" rel="noopener noreferrer">发布记录</a>
+        <a href="https://github.com/lirumao/Book/blob/main/docs/LICENSES.md" target="_blank" rel="noopener noreferrer">第三方声明</a>
+      </div>
+      <p class="footer-license">
+        基于 <a href="https://github.com/lirumao/Book/blob/main/LICENSE" target="_blank" rel="noopener noreferrer">PolyForm Noncommercial License 1.0.0</a> 发布 · © 2026 kairo
+      </p>
+    </div>
+  </footer>
+
+  <dialog id="lightbox" class="lightbox" aria-label="截图预览">
+    <div class="lightbox-inner">
+      <button type="button" id="lightbox-close" class="lightbox-close" aria-label="关闭预览">×</button>
+      <img id="lightbox-img" src="" alt="">
+      <p id="lightbox-caption" class="lightbox-caption"></p>
+    </div>
+  </dialog>
+
+  <script src="script.js" defer></script>
+</body>
+</html>

@@ -1,8 +1,14 @@
 # Book
 
+[![Release](https://img.shields.io/github/v/release/lirumao/Book?label=release&color=2451c6)](https://github.com/lirumao/Book/releases/latest)
+[![CI](https://github.com/lirumao/Book/actions/workflows/ci.yml/badge.svg)](https://github.com/lirumao/Book/actions/workflows/ci.yml)
+[![Website](https://img.shields.io/badge/website-GitHub%20Pages-2451c6)](https://lirumao.github.io/Book/)
+[![Platform](https://img.shields.io/badge/Android-8.0%2B%20ARM64-3c3c43)](https://github.com/lirumao/Book/releases/latest)
+[![License](https://img.shields.io/badge/license-PolyForm%20Noncommercial%201.0.0-64646a)](LICENSE)
+
 Book 是 Android 本地阅读器，支持 EPUB、TXT 和 PDF。正式版面向 Android 8.0 及以上的 ARM64 设备，无网络权限，无需账号。
 
-[下载正式版 APK](https://github.com/lirumao/Book/releases) · [使用许可](LICENSE) · [第三方声明](docs/LICENSES.md)
+[产品官网](https://lirumao.github.io/Book/) · [下载正式版 APK](https://github.com/lirumao/Book/releases/latest) · [使用许可](LICENSE) · [第三方声明](docs/LICENSES.md)
 
 <table>
   <tr>
