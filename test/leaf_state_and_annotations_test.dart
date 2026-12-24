@@ -127,6 +127,9 @@ void main() {
       ];
       final index = AnnotationIndex(rows);
       expect(index.overlap(3, 4, text), [first, second]);
+      expect(index.overlap(3, 4, text).reversed, [second, first]);
+      expect(index.overlap(4, 5, text), [second]);
+      expect(index.overlap(5, 6, text), isEmpty);
       expect(index.overlap(0, 1, text), isEmpty);
       expect(index.overlap(9, 9, text), isEmpty);
       expect(index.overlap(0, text.length, text), [first, second]);
