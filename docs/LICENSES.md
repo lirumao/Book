@@ -29,7 +29,7 @@ AndroidX、Kotlin 标准库及其他传递依赖按各自随附许可分发。
 
 ## 测试语料来源与重取
 
-EPUB 来自 Project Gutenberg，保留文件内附的使用条件与法律声明。[TXT](../fixtures/sample.txt) 和 [PDF](../fixtures/sample.pdf) 标注为自制样本。用途见[验证矩阵](TEST_FILES.md)。
+EPUB 来自 Project Gutenberg，保留文件内附的使用条件与法律声明。[TXT](../fixtures/sample.txt) 和 [PDF](../fixtures/sample.pdf) 标注为自制样本。
 
 ### 适用场景
 
