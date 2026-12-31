@@ -7,13 +7,13 @@ runs:
       with:
         distribution: temurin
         java-version: '21'
-        cache: ${{ github.event_name != 'workflow_dispatch' && 'gradle' || '' }}
+        cache: gradle
 
     - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
       with:
         channel: stable
         flutter-version: '3.47.7'
-        cache: ${{ github.event_name != 'workflow_dispatch' }}
+        cache: true
 
     - name: 补齐 Android SDK 组件
       shell: bash
@@ -48,18 +48,10 @@ runs:
         fi
         "${cmd[@]}" --install "${missing[@]}"
 
-    - name: 锁定依赖并准备一次性构建证书
+    - name: 锁定依赖
       shell: bash
       run: |
         set -euo pipefail
         flutter pub get --enforce-lockfile
         git diff --exit-code -- pubspec.lock
         printf 'flutter.sdk=%s\n' "$FLUTTER_ROOT" > android/local.properties
-        # Gradle 要求 Release 有签名配置。正式签名在独立 runner 完成。
-        umask 077
-        set -C
-        keytool -genkeypair -keystore "$RUNNER_TEMP/ci.jks" -alias ci \
-          -keyalg RSA -keysize 2048 -validity 1 -dname 'CN=Book CI' \
-          -storepass temporary -keypass temporary
-        printf 'storeFile=%s/ci.jks\nstorePassword=temporary\nkeyAlias=ci\nkeyPassword=temporary\n' \
-          "$RUNNER_TEMP" > android/key.properties
