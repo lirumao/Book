@@ -34,4 +34,6 @@ Book 是 Android 本地阅读器，支持 EPUB、TXT 和 PDF。正式版面向 A
 
 ## 开发
 
-[协作规则](AGENTS.md) · [架构](docs/ARCHITECTURE.md) · [接口契约](docs/API.md) · [设计系统](docs/DESIGN_SYSTEM.md) · [验证矩阵](docs/TEST_FILES.md) · [发布](docs/RELEASE.md)
+提交遵循 [Conventional Commits](https://www.conventionalcommits.org/)，推送到 `main` 后由 semantic-release 自动发布。
+
+[协作规则](AGENTS.md) · [架构](docs/ARCHITECTURE.md) · [接口契约](docs/API.md) · [设计系统](docs/DESIGN_SYSTEM.md) · [验证矩阵](docs/TEST_FILES.md) · [发布流程](docs/RELEASE.md)

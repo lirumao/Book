@@ -1,34 +1,23 @@
 # 正式发布
 
-按 [Agent 授权边界](../AGENTS.md)发布已确认的 `main` 提交。[Release](../.github/workflows/release.yml) 手动触发，自动计算版本、构建、签名并核验附件。无需提交版本号或手动推标签。
+[Release](../.github/workflows/release.yml) 在推送到 `main` 时自动运行，版本、标签和 GitHub Release 均由 semantic-release 创建。
 
-## 首次切换
+## 提交约定
 
-1. 先确认远端已使用新版 CI 和 Release，`main` 的 `Book CI` 完整通过。仓库默认 Actions 权限保持只读，无需允许机器人批准 PR。
-2. 沿用仓库 Actions Secrets 中已有的四个 `RELEASE_*`。签名任务只在本仓库 `main` 上执行；无需本地密钥、另建环境或重复上传。仓库级 Secrets 也可能被其他有权限的工作流引用，合并工作流修改前需审查。
-3. 用可信历史 APK 核实工作流中的证书 SHA-256。保护 main 和版本标签，允许发布任务新建标签，禁止移动和删除。独立确认后再启用不可变发布。
+仓库使用 [semantic-release](../.releaserc.json) 解析 Conventional Commits。`fix` 生成 patch 版本，`feat` 生成 minor 版本，包含 `BREAKING CHANGE` 的提交生成 major 版本；没有触发发布的提交不会创建新版本。当前最新版本 `v0.1.77+82` 作为 `0.1.77` 基线，后续版本从更高版本继续。
 
-## 发布一次
+## Environment Secrets
 
-在仓库根目录通过 PowerShell 读取目标，确认与批准的提交一致后再触发：
+在 GitHub 仓库的 `release` Environment 中配置以下四个 Secrets，仅构建任务通过 `environment: release` 读取：
 
-```powershell
-$sha = gh api repos/lirumao/Book/commits/main --jq .sha
-if ($LASTEXITCODE -or $sha -notmatch '^[0-9a-f]{40}$') { throw '无法确认 main' }
-gh run list --workflow ci.yml --event push --branch main --commit $sha --limit 1
-```
+- `RELEASE_KEYSTORE_BASE64`：正式签名 keystore 的 Base64 内容。
+- `RELEASE_STORE_PASSWORD`：keystore 密码。
+- `RELEASE_KEY_ALIAS`：签名密钥别名。
+- `RELEASE_KEY_PASSWORD`：签名密钥密码。
 
-```powershell
-$bump = 'patch' # 按授权选择 patch、minor 或 major
-gh workflow run release.yml --ref main -f "expected_sha=$sha" -f "bump=$bump"
-if ($LASTEXITCODE) { throw '触发失败，先核对远端状态' }
-gh run list --workflow release.yml --commit $sha --limit 3
-```
+## 自动发布流程
 
-核对本次运行 ID、目标 SHA 和摘要中的发布链接及 APK SHA-256。正式分发以 Release 为准；公开仓库的运行产物可被有读取权限的登录用户下载，中间包只保留一天。
-
-## 失败恢复
-
-- 未生成标签：检查首个失败步骤。已签名或结果不明时先核对运行和附件，禁止直接重跑整个发布。
-- 已有标签或草稿：保留现场。确认提交、原始 APK 和摘要后另行授权恢复；无法确认时保留已占用版本，修复后发布新版本。
-- 已公开：重新核对标签、APK 和清单。仅摘要失败时无需重发；内容异常时停止分发并人工裁决，禁止覆盖或复用版本。
+1. 合并或推送符合 Conventional Commits 的提交到 `main`，触发 [Release](../.github/workflows/release.yml) 的 `release` job。
+2. `release` job 运行 semantic-release，按提交决定下一个 semver，创建新标签和 GitHub Release，并输出新版本、标签及是否发布。该 job 不读取签名 Secrets。
+3. 仅在 semantic-release 产生新 Release 时，`build` job 才运行。它检出该标签，解码 keystore 到 `$RUNNER_TEMP` 并写入 `android/key.properties`，执行 `flutter build apk --release --no-pub --target-platform android-arm64`，`versionName` 使用 semantic-release 输出的新版本，`versionCode` 使用 `${{ github.run_number }}`。
+4. 构建成功后，`build` job 使用 `gh release upload` 将 `build/app/outputs/flutter-apk/app-release.apk` 上传到 semantic-release 已创建的 GitHub Release。正式分发以该 Release 附件为准。
