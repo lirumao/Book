@@ -235,6 +235,7 @@ extension _ReaderRender on _Reader {
           if (!mounted || token != epoch) return;
           paintImage(canvas: c, rect: box, image: img, fit: BoxFit.contain);
         } catch (_) {
+          if (b.pdf > 0) rethrow;
           text('图像无法显示', box.center.dy, box.width);
         } finally {
           img?.dispose();
@@ -242,15 +243,27 @@ extension _ReaderRender on _Reader {
       }
 
       if (b.pdf > 0) {
-        final pdfBytes = await bridge.invokeMethod<Uint8List>('pdf', {
-          'id': widget.id,
-          'page': i,
-          'width': w,
-          'height': h,
-        });
-        if (!mounted || token != epoch) return;
-        if (pdfBytes != null) {
-          await image(pdfBytes, Rect.fromLTWH(0, 36, s.width, s.height - 74));
+        final box = Rect.fromLTWH(0, 36, s.width, s.height - 74);
+        Future<void> paintPage({required bool fallback}) async {
+          final bytes = await bridge.invokeMethod<Uint8List>('pdf', {
+            'id': widget.id,
+            'page': i,
+            if (!fallback) 'width': w,
+            if (!fallback) 'height': max(1, (box.height * dpr).round()),
+          });
+          if (!mounted || token != epoch) return;
+          if (bytes == null || bytes.isEmpty) {
+            throw const FormatException('PDF 页面未返回图像');
+          }
+          await image(bytes, box);
+        }
+
+        try {
+          await paintPage(fallback: false);
+        } on Exception {
+          // Retry once at the platform default size. Never cache a failed page.
+          if (!mounted || token != epoch) return;
+          await paintPage(fallback: true);
         }
       }
       for (final p in l.pages[i]) {

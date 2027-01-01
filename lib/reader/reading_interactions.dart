@@ -131,13 +131,12 @@ extension _ReaderInteractions on _Reader {
     }
     var hit = l.hit(targetPage, o);
     if (hit != null) {
-      for (var r in marks.reversed) {
-        if (verifiedAnnotationOffset(b.text, r) == null) continue;
-        if (hit.$1 >= r['a'] &&
-            hit.$1 < r['b'] &&
-            l
-                .rects(targetPage, r['a'], r['b'])
-                .any((box) => box.inflate(2).contains(o))) {
+      final offset = hit.$1;
+      final candidates = _marksForPage.overlap(offset, offset + 1, b.text);
+      for (final r in candidates.reversed) {
+        if (l
+            .rects(targetPage, r['a'], r['b'])
+            .any((box) => box.inflate(2).contains(o))) {
           leafSound.play(
             Cue.select,
             const SoundPlayOptions(emphasis: Emphasis.subtle),

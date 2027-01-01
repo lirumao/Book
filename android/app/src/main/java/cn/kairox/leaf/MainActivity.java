@@ -243,7 +243,7 @@ public class MainActivity extends FlutterActivity {
    final Bitmap bitmap=Bitmap.createBitmap(Math.max(1,Math.round(w*scale)),Math.max(1,Math.round(h*scale)),Bitmap.Config.ARGB_8888);
    try{
     bitmap.eraseColor(Color.WHITE);
-    p.render(bitmap,null,null,PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY);
+    PdfPagePainter.draw(p,bitmap,null);
     final ByteArrayOutputStream out=new ByteArrayOutputStream(65536);
     if(!bitmap.compress(Bitmap.CompressFormat.PNG,100,out))throw new IOException("无法生成 PDF 页面");
     return out.toByteArray();
@@ -263,7 +263,7 @@ public class MainActivity extends FlutterActivity {
     bitmap.eraseColor(Color.WHITE);
     Matrix matrix=new Matrix();
     matrix.setValues(new float[]{tile.xScale,0,tile.left,0,tile.yScale,tile.top,0,0,1});
-    page.render(bitmap,null,matrix,PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY);
+    PdfPagePainter.draw(page,bitmap,matrix);
     final ByteArrayOutputStream out=new ByteArrayOutputStream(65536);
     if(!bitmap.compress(Bitmap.CompressFormat.PNG,100,out))throw new IOException("无法生成 PDF 局部图像");
     return out.toByteArray();
